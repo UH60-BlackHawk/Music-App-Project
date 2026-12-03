@@ -124,7 +124,10 @@ Searching all of Spotify and importing Last.fm plays run on Supabase, where the 
    - `SPOTIFY_CLIENT_SECRET`: your Spotify client secret
    - `LASTFM_API_KEY`: your Last.fm API key
    - `LASTFM_SHARED_SECRET`: your Last.fm shared secret
+   Check them carefully: the **Name** must match exactly (all capitals, underscores), and the **Value** must have no spaces before or after. `SPOTIFY_CLIENT_ID` is `194dfd6ca1f440899ad72929dbf6ecbf`. For `SPOTIFY_CLIENT_SECRET`, copy it fresh from the Spotify dashboard (your app → **Settings** → **View client secret**). If you ever clicked **Rotate client secret** there, the old one stops working.
 4. In the app, any song picker now shows **On Spotify** results under the usual list, and you can paste a Spotify song link into it. **Settings → Connected accounts → Last.fm → Connect** links Last.fm.
+
+If song pickers say "Spotify search isn't working right now" (as an admin you'll also see a note about the secrets), Spotify is refusing these two secrets: re-enter them as above. No restart is needed; try a search again a minute later.
 
 If you ever change code in `supabase/functions/`, run the two `deploy` lines again.
 

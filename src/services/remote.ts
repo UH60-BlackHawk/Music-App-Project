@@ -100,7 +100,11 @@ function supabaseRemote(url: string, key: string): Remote {
     },
     async invoke(fn, body) {
       const { data, error } = await sb.functions.invoke(fn, { body })
-      fail(error, fn)
+      if (error) {
+        // A non-2xx reply hides the server's JSON body in `context`; surface its message and code.
+        const reply = await (error as { context?: Response }).context?.json?.().catch(() => null)
+        throw Object.assign(new Error(reply?.error ?? error.message), { code: reply?.code as string | undefined })
+      }
       return data as never
     },
     subscribeInserts(table, column, value, cb) {
@@ -119,7 +123,7 @@ function bridgeRemote(base: string): Remote {
   const call = async <T,>(path: string, body: unknown): Promise<T> => {
     const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: me()?.id ?? null, ...(body as object) }) })
     const j = await res.json()
-    if (!res.ok) throw new Error(j.error ?? 'Bridge error')
+    if (!res.ok) throw Object.assign(new Error(j.error ?? 'Bridge error'), { code: j.code as string | undefined })
     return j.data as T
   }
   return {

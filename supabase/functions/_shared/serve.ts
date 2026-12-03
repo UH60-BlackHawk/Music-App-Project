@@ -34,6 +34,7 @@ export function serve(handler: (body: Record<string, unknown>, ctx: { uid: strin
       return json(await handler(body, { uid: data.user.id, db }))
     } catch (e) {
       if (e instanceof UserError) return json({ error: e.message }, 400)
+      if ((e as { code?: string })?.code === 'spotify_setup') { console.error(e); return json({ error: (e as Error).message, code: 'spotify_setup' }, 503) }
       console.error(e)
       return json({ error: e instanceof Error ? e.message : 'Something went wrong' }, 500)
     }

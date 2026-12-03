@@ -94,6 +94,13 @@ await test('Last.fm: sync before connecting gives a clear message', async () => 
   await assert.rejects(lastfmAction({ action: 'sync' }, { uid: other, db, lastfm, spotify }), /Connect Last.fm first/)
 })
 
+await test('wrong or missing server Spotify credentials give a setup error, not a crash', async () => {
+  const bad = createSpotify({ clientId: FAKE.spotifyId, clientSecret: 'wrong', fetch: fakeFetch([]) })
+  await assert.rejects(bad.search('Juna'), (e) => e.code === 'spotify_setup' && /SPOTIFY_CLIENT_SECRET/.test(e.message))
+  const missing = createSpotify({ clientId: FAKE.spotifyId, clientSecret: '', fetch: fakeFetch([]) })
+  await assert.rejects(missing.search('Juna'), (e) => e.code === 'spotify_setup' && /missing/.test(e.message))
+})
+
 console.log(results.join('\n'))
 console.log(`\n${passed}/${results.length} passed`)
 process.exit(passed === results.length ? 0 : 1)

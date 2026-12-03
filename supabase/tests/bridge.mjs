@@ -117,7 +117,7 @@ export const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ data: await h(raw ? JSON.parse(raw) : {}) }))
   } catch (e) {
     res.statusCode = 400
-    res.end(JSON.stringify({ error: e.message }))
+    res.end(JSON.stringify({ error: e.message, code: e.code }))
   }
 })
 
@@ -132,7 +132,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const { createLastfm } = await import('../functions/_shared/lastfm.ts')
     const { pgDb } = await import('./pgdb.mjs')
     const { FAKE, fakeFetch } = await import('./fakes.mjs')
-    const spotify = createSpotify({ clientId: FAKE.spotifyId, clientSecret: FAKE.spotifySecret, fetch: fakeFetch() })
+    const spotify = createSpotify({ clientId: FAKE.spotifyId, clientSecret: process.env.BRIDGE_BAD_SPOTIFY ? 'wrong-secret' : FAKE.spotifySecret, fetch: fakeFetch() })
     const lastfm = createLastfm({ apiKey: FAKE.lastfmKey, sharedSecret: FAKE.lastfmSecret, fetch: fakeFetch() })
     const signedIn = (uid) => { if (!uid) throw new Error('Sign in first.'); return uid }
     functions.spotify = ({ uid, body, asUser }) => { signedIn(uid); return spotifyAction(body, { db: pgDb(asUser), spotify }) }

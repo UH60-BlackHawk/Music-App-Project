@@ -197,6 +197,7 @@ export function Picker({ open, onClose, onPick, type = 'track', title }: { open:
   const addCatalog = useStore((s) => s.addCatalog)
   const link = spotifyIdFromLink(q)
   const remoteSearch = useSpotifySearch(type === 'track' && open ? q : '')
+  const isAdmin = useStore((s) => s.admin)
   const local = link ? [] : trackList.filter((t) => `${t.title} ${artistOf(t).name}`.toLowerCase().includes(ql)).slice(0, 30)
   // Spotify results not already listed above (songs already in Aux keep their Aux id).
   const fromSpotify = (remoteSearch.data?.results ?? []).filter((r) => !local.some((t) => t.id === r.id))
@@ -221,7 +222,8 @@ export function Picker({ open, onClose, onPick, type = 'track', title }: { open:
                   </button>
                 </div>
               ))}
-              {LIVE && remoteSearch.error && <p className="fine">{remoteSearch.error}</p>}
+              {LIVE && remoteSearch.error && <p className="fine">{remoteSearch.error}{remoteSearch.setup && isAdmin && ' Admin: Spotify refused Aux’s server sign-in. Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in Supabase (Edge Functions → Secrets).'}</p>}
+              {LIVE && !remoteSearch.loading && !remoteSearch.error && remoteSearch.data && !remoteSearch.data.results.length && <p className="fine">{link ? 'Couldn’t find that link on Spotify. Check it’s a link to a song.' : 'Couldn’t find that song on Spotify. Try fewer words, or paste a Spotify link.'}</p>}
               {!LIVE && link && <p className="fine">Pasting Spotify links works once Aux is connected to its backend.</p>}
             </>
           : albumList.filter((a) => `${a.title} ${artists[a.artistId].name}`.toLowerCase().includes(ql)).map((a) => (
