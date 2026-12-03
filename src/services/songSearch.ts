@@ -6,7 +6,7 @@ import { LIVE } from './mode'
 export interface SongResult { id: string; title: string; artist: string; album: string; dur: number; spotifyId: string; isNew: boolean }
 interface SearchResponse { results: SongResult[]; catalog: CatalogExtra }
 /** `error` is plain-language text for students; `setup` means the server's own Spotify access is broken (an admin fix). */
-interface SearchState { loading: boolean; error: string; setup?: boolean; data: SearchResponse | null }
+interface SearchState { loading: boolean; error: string; setup?: boolean; detail?: string; data: SearchResponse | null }
 
 /** Pull a Spotify track id out of a pasted link (open.spotify.com/track/…, spotify:track:…). Mirrors the server's version. */
 export const spotifyIdFromLink = (text: string) =>
@@ -30,7 +30,7 @@ export function useSpotifySearch(q: string) {
           if (!live) return
           console.warn('Spotify search failed', e)
           const setup = (e as { code?: string })?.code === 'spotify_setup'
-          setState({ loading: false, setup, data: null, error: setup ? 'Spotify search isn’t working right now, so only songs already in Aux show up.' : 'Couldn’t search Spotify just now. Try again in a moment.' })
+          setState({ loading: false, setup, detail: setup && e instanceof Error ? e.message : undefined, data: null, error: setup ? 'Spotify search isn’t working right now, so only songs already in Aux show up.' : 'Couldn’t search Spotify just now. Try again in a moment.' })
         })
     }, spotifyIdFromLink(text) ? 0 : 350)
     return () => { live = false; clearTimeout(t) }

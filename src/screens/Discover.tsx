@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { albumList, artistOf, artists, genreLabel, trackList, type GenreFilter } from '../data/catalog'
 import { forYou, friendsInto } from '../lib/recs'
 import { isFollowing } from '../lib/select'
-import { Avatar, Cover, Empty, GenreFilterBar, Icon, Section, TrackRow } from '../components/ui'
+import { Avatar, Cover, Empty, GenreFilterBar, Icon, Section, SpotifyResults, TrackRow } from '../components/ui'
 import { ShareButton } from '../components/Share'
 
 export function FollowButton({ id }: { id: string }) {
@@ -17,25 +17,28 @@ export function FollowButton({ id }: { id: string }) {
 export default function Discover() {
   const s = useStore()
   const [q, setQ] = useState('')
+  const nav = useNavigate()
   const deps = [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users]
   const [genre, setGenre] = useState<GenreFilter>('all')
   const fy = useMemo(() => forYou(s, 10, genre), [...deps, genre])
   const into = useMemo(() => friendsInto(s, 8, genre), [...deps, genre])
   const where = genre === 'all' ? '' : genre === 'mine' ? ' in your genres' : ` in ${genreLabel(genre)}`
   const ql = q.trim().toLowerCase()
+  const localTracks = ql ? trackList.filter((t) => `${t.title} ${artistOf(t).name}`.toLowerCase().includes(ql)).slice(0, 8) : []
   const people = Object.values(s.users).filter((u) => u.id !== 'me' && !s.blocks.includes(u.id))
 
   return (
     <>
       <header className="pagehead"><h1>Discover</h1></header>
-      <label className="search"><Icon name="search" size={18} /><input placeholder="Songs, albums, classmates" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" /></label>
+      <label className="search"><Icon name="search" size={18} /><input placeholder="Songs, albums, classmates, Spotify links" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" /></label>
 
       {ql ? (
         <div className="stack">
           <div className="list">
-            {trackList.filter((t) => `${t.title} ${artistOf(t).name}`.toLowerCase().includes(ql)).slice(0, 8).map((t) => (
+            {localTracks.map((t) => (
               <TrackRow key={t.id} track={t} right={<ShareButton trackId={t.id} />} />
             ))}
+            <SpotifyResults q={q} shown={localTracks.map((t) => t.id)} onPick={(id) => nav(`/track/${id}`)} />
             {albumList.filter((a) => `${a.title} ${artists[a.artistId].name}`.toLowerCase().includes(ql)).slice(0, 5).map((a) => (
               <div className="row" key={a.id}>
                 <Link className="row-main" to={`/album/${a.id}`}>

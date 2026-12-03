@@ -190,22 +190,45 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
+/**
+ * "On Spotify" results for a search box (live mode): songs from all of Spotify, not already shown in `shown`.
+ * Picking one adds it to Aux's catalog, then calls `onPick` with its id. Used by the Picker and Discover.
+ */
+export function SpotifyResults({ q, shown, onPick }: { q: string; shown: ID[]; onPick: (id: ID) => void }) {
+  const addCatalog = useStore((s) => s.addCatalog)
+  const isAdmin = useStore((s) => s.admin)
+  const link = spotifyIdFromLink(q)
+  const remoteSearch = useSpotifySearch(q)
+  if (!LIVE || q.trim().length < 2) return null
+  const fromSpotify = (remoteSearch.data?.results ?? []).filter((r) => !shown.includes(r.id))
+  const pick = (id: string) => {
+    const c = remoteSearch.data!.catalog
+    addCatalog({ artists: c.artists, albums: c.albums.filter((a) => c.tracks.some((t) => t.id === id && t.albumId === a.id)), tracks: c.tracks.filter((t) => t.id === id) })
+    onPick(id)
+  }
+  return (
+    <>
+      <div className="kicker picker-kicker">{link ? 'From your link' : 'On Spotify'}{remoteSearch.loading && ' · searching…'}</div>
+      {fromSpotify.map((r) => (
+        <div className="row" key={r.id}>
+          <button className="row-main" onClick={() => pick(r.id)}>
+            <Cover id={r.id} size={46} />
+            <span className="row-text"><span className="row-title">{r.title}</span><span className="row-sub">{r.artist} · {r.album}</span></span>
+          </button>
+        </div>
+      ))}
+      {remoteSearch.error && <p className="fine">{remoteSearch.error}{remoteSearch.setup && isAdmin && remoteSearch.detail && <> Admin: {remoteSearch.detail}</>}</p>}
+      {!remoteSearch.loading && !remoteSearch.error && remoteSearch.data && !remoteSearch.data.results.length && <p className="fine">{link ? 'Couldn’t find that link on Spotify. Check it’s a link to a song.' : 'Couldn’t find that song on Spotify. Try fewer words, or paste a Spotify link.'}</p>}
+    </>
+  )
+}
+
 /** Search-and-pick sheet for tracks or albums; reused by recommend, nominate, and admin flows. */
 export function Picker({ open, onClose, onPick, type = 'track', title }: { open: boolean; onClose: () => void; onPick: (id: ID) => void; type?: ItemType; title?: string }) {
   const [q, setQ] = useState('')
   const ql = q.toLowerCase()
-  const addCatalog = useStore((s) => s.addCatalog)
   const link = spotifyIdFromLink(q)
-  const remoteSearch = useSpotifySearch(type === 'track' && open ? q : '')
-  const isAdmin = useStore((s) => s.admin)
   const local = link ? [] : trackList.filter((t) => `${t.title} ${artistOf(t).name}`.toLowerCase().includes(ql)).slice(0, 30)
-  // Spotify results not already listed above (songs already in Aux keep their Aux id).
-  const fromSpotify = (remoteSearch.data?.results ?? []).filter((r) => !local.some((t) => t.id === r.id))
-  const pickSpotify = (id: string) => {
-    const c = remoteSearch.data!.catalog
-    addCatalog({ artists: c.artists, albums: c.albums.filter((a) => c.tracks.some((t) => t.id === id && t.albumId === a.id)), tracks: c.tracks.filter((t) => t.id === id) })
-    onPick(id); onClose()
-  }
   return (
     <Sheet open={open} onClose={onClose} title={title ?? (type === 'track' ? 'Pick a song' : 'Pick an album')}>
       <label className="search"><Icon name="search" size={18} /><input autoFocus placeholder={type === 'track' && LIVE ? 'Search songs, or paste a Spotify link' : 'Search'} value={q} onChange={(e) => setQ(e.target.value)} /></label>
@@ -213,17 +236,7 @@ export function Picker({ open, onClose, onPick, type = 'track', title }: { open:
         {type === 'track'
           ? <>
               {local.map((t) => <TrackRow key={t.id} track={t} onClick={() => { onPick(t.id); onClose() }} />)}
-              {LIVE && q.trim().length >= 2 && <div className="kicker picker-kicker">{link ? 'From your link' : 'On Spotify'}{remoteSearch.loading && ' · searching…'}</div>}
-              {fromSpotify.map((r) => (
-                <div className="row" key={r.id}>
-                  <button className="row-main" onClick={() => pickSpotify(r.id)}>
-                    <Cover id={r.id} size={46} />
-                    <span className="row-text"><span className="row-title">{r.title}</span><span className="row-sub">{r.artist} · {r.album}</span></span>
-                  </button>
-                </div>
-              ))}
-              {LIVE && remoteSearch.error && <p className="fine">{remoteSearch.error}{remoteSearch.setup && isAdmin && ' Admin: Spotify refused Aux’s server sign-in. Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in Supabase (Edge Functions → Secrets).'}</p>}
-              {LIVE && !remoteSearch.loading && !remoteSearch.error && remoteSearch.data && !remoteSearch.data.results.length && <p className="fine">{link ? 'Couldn’t find that link on Spotify. Check it’s a link to a song.' : 'Couldn’t find that song on Spotify. Try fewer words, or paste a Spotify link.'}</p>}
+              {type === 'track' && open && <SpotifyResults q={q} shown={local.map((t) => t.id)} onPick={(id) => { onPick(id); onClose() }} />}
               {!LIVE && link && <p className="fine">Pasting Spotify links works once Aux is connected to its backend.</p>}
             </>
           : albumList.filter((a) => `${a.title} ${artists[a.artistId].name}`.toLowerCase().includes(ql)).map((a) => (

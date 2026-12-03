@@ -31,7 +31,10 @@ export function fakeFetch(calls = []) {
     if (u.host === 'accounts.spotify.com' && u.pathname === '/api/token') {
       calls.push('spotify:token')
       const ok = init.headers?.Authorization === 'Basic ' + btoa(`${FAKE.spotifyId}:${FAKE.spotifySecret}`)
-      return ok ? json({ access_token: 'APP', expires_in: 3600 }) : json({ error: 'invalid_client' }, 401)
+      if (ok) return json({ access_token: 'APP', expires_in: 3600 })
+      // Spotify's real replies: a known Client ID with the wrong secret, or an unknown Client ID.
+      const knownId = (init.headers?.Authorization ?? '').startsWith('Basic ' + btoa(`${FAKE.spotifyId}:`).slice(0, 8))
+      return json({ error: 'invalid_client', error_description: knownId ? 'Invalid client secret' : 'Invalid client' }, 400)
     }
     if (u.host === 'api.spotify.com') {
       if (init.headers?.Authorization !== 'Bearer APP') return json({ error: 'no token' }, 401)

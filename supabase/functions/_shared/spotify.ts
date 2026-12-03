@@ -16,7 +16,7 @@ export function createSpotify(opts: { clientId: string; clientSecret: string; fe
 
   async function getToken() {
     if (token && Date.now() < token.exp) return token.value
-    if (!opts.clientId || !opts.clientSecret) throw new SpotifySetupError('Spotify search is not set up: SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET is missing from the Supabase secrets.')
+    if (!opts.clientId || !opts.clientSecret) throw new SpotifySetupError('SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET is missing. Add it in Supabase (Edge Functions → Secrets).')
     const res = await f(`${accounts}/api/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: 'Basic ' + btoa(`${opts.clientId}:${opts.clientSecret}`) },
@@ -25,7 +25,10 @@ export function createSpotify(opts: { clientId: string; clientSecret: string; fe
     const j = await res.json().catch(() => ({}))
     if (res.status === 400 || res.status === 401) {
       console.error('Spotify refused the app credentials:', res.status, j.error, j.error_description)
-      throw new SpotifySetupError(`Spotify refused Aux's server credentials (${j.error ?? res.status}). Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in the Supabase secrets.`)
+      const which = /secret/i.test(j.error_description ?? '') ? 'Spotify says SPOTIFY_CLIENT_SECRET is wrong. Copy the client secret again from the Spotify dashboard (your app → Settings → View client secret) and replace it in Supabase (Edge Functions → Secrets).'
+        : /client/i.test(j.error_description ?? '') ? 'Spotify doesn’t recognise SPOTIFY_CLIENT_ID. It should be 194dfd6ca1f440899ad72929dbf6ecbf.'
+        : `Spotify refused Aux's server sign-in (${j.error_description ?? j.error ?? res.status}). Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in Supabase (Edge Functions → Secrets).`
+      throw new SpotifySetupError(which)
     }
     if (!res.ok) throw new Error(`Spotify token ${res.status}`)
     token = { value: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 }
