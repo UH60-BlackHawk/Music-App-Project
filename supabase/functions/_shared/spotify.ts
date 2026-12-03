@@ -37,13 +37,17 @@ export function createSpotify(opts: { clientId: string; clientSecret: string; fe
   async function get(path: string) {
     const res = await f(api + path, { headers: { Authorization: `Bearer ${await getToken()}` } })
     if (res.status === 429) throw new Error('Spotify is busy right now. Try again in a minute.')
-    if (!res.ok) throw new Error(`Spotify ${res.status}`)
+    if (!res.ok) {
+      const body = await res.text().catch(() => '')
+      throw new Error(`Spotify ${res.status} on ${path.split('?')[0]}: ${body.slice(0, 200)}`)
+    }
     return res.json()
   }
 
   return {
+    /** Development Mode apps may ask for at most 10 results per search (Spotify, Feb 2026); more is refused with 400. */
     async search(q: string, limit = 10): Promise<SpTrack[]> {
-      const j = await get(`/search?type=track&limit=${limit}&q=${encodeURIComponent(q)}`)
+      const j = await get(`/search?type=track&limit=${Math.min(limit, 10)}&q=${encodeURIComponent(q)}`)
       return (j?.tracks?.items ?? []).filter((t: SpTrack | null) => t?.id)
     },
     async track(id: string): Promise<SpTrack | null> {

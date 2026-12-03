@@ -41,6 +41,8 @@ export function fakeFetch(calls = []) {
       const path = u.pathname.replace('/v1', '')
       calls.push('spotify:' + path)
       if (path === '/search') {
+        // Spotify's Development Mode rule (Feb 2026): at most 10 results per search.
+        if (Number(u.searchParams.get('limit') ?? 5) > 10) return json({ error: { status: 400, message: 'Invalid limit' } }, 400)
         const q = u.searchParams.get('q').toLowerCase().replace(/track:|artist:/g, ' ')
         const words = q.split(/\s+/).filter(Boolean)
         const items = SP_TRACKS.filter((t) => words.every((w) => `${t.name} ${t.artists[0].name}`.toLowerCase().includes(w)))

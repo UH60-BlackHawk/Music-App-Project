@@ -94,6 +94,10 @@ await test('Last.fm: sync before connecting gives a clear message', async () => 
   await assert.rejects(lastfmAction({ action: 'sync' }, { uid: other, db, lastfm, spotify }), /Connect Last.fm first/)
 })
 
+await test('search asks Spotify for at most 10 results (Development Mode limit)', async () => {
+  assert.deepEqual(await spotify.search('zzqxv', 50), [])
+})
+
 await test('wrong or missing server Spotify credentials give a setup error, not a crash', async () => {
   const bad = createSpotify({ clientId: FAKE.spotifyId, clientSecret: 'wrong', fetch: fakeFetch([]) })
   await assert.rejects(bad.search('Juna'), (e) => e.code === 'spotify_setup' && /SPOTIFY_CLIENT_SECRET is wrong/.test(e.message))

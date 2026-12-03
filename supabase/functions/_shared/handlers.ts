@@ -63,7 +63,7 @@ export async function spotifyAction(body: Record<string, unknown>, ctx: { db: Db
       if (q.length < 2) return { results: [], catalog: emptyBundle() }
       const linked = spotifyIdFromLink(q)
       if (linked) { const t = await spotify.track(linked); return toCatalog(db, spotify, t ? [t] : []) }
-      return toCatalog(db, spotify, await spotify.search(q, 12))
+      return toCatalog(db, spotify, await spotify.search(q, 10))
     }
     case 'track': {
       const id = spotifyIdFromLink(String(body.link ?? '')) ?? String(body.spotifyId ?? '')
