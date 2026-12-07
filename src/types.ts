@@ -30,6 +30,8 @@ export interface User {
   favoriteAlbums: ID[]
   /** Genres the student picked as favourites (ids from GENRES). Boosts For You and powers the "My genres" filter. */
   genres?: string[]
+  /** Genres played in the background (sleep, study) that don't shape For You. Unset = Lo-fi & Chill (QUIET_DEFAULT). */
+  quietGenres?: string[]
   badges: string[]
   nowPlaying?: ID
   /** Verified Last.fm username (linked by the server after Last.fm sign-in). Live mode only. */

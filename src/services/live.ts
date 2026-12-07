@@ -38,7 +38,7 @@ function toUser(p: Row): User {
     // Your own name stays empty until you set it, so onboarding asks for it; others fall back to their handle.
     id, name: p.name || (id === 'me' ? '' : p.handle), handle: p.handle, email: p.email, classYear: p.class_year ?? 0, color: p.color, photo: p.photo ?? undefined,
     bio: p.bio, privacy: p.privacy, sharingPaused: p.sharing_paused, leaderboardOptIn: p.leaderboard_opt_in, spotify: p.spotify_connected,
-    favoriteAlbums: (p.favorite_albums ?? []).filter((a: string) => staticAlbums[a]), genres: p.genres ?? [], badges: p.badges ?? [],
+    favoriteAlbums: (p.favorite_albums ?? []).filter((a: string) => staticAlbums[a]), genres: p.genres ?? [], quietGenres: p.quiet_genres ?? undefined, badges: p.badges ?? [],
     nowPlaying: p.now_playing && staticTracks[p.now_playing] ? p.now_playing : undefined, lastfm: p.lastfm_username ?? undefined,
   }
 }
@@ -203,7 +203,7 @@ const save = (table: string, match: Row, values: Row): Op => async () => {
 
 const PROFILE_FIELDS: [keyof User, string][] = [
   ['name', 'name'], ['classYear', 'class_year'], ['color', 'color'], ['bio', 'bio'], ['photo', 'photo'], ['privacy', 'privacy'],
-  ['sharingPaused', 'sharing_paused'], ['leaderboardOptIn', 'leaderboard_opt_in'], ['genres', 'genres'], ['favoriteAlbums', 'favorite_albums'],
+  ['sharingPaused', 'sharing_paused'], ['leaderboardOptIn', 'leaderboard_opt_in'], ['genres', 'genres'], ['quietGenres', 'quiet_genres'], ['favoriteAlbums', 'favorite_albums'],
   ['nowPlaying', 'now_playing'], ['spotify', 'spotify_connected'],
 ]
 

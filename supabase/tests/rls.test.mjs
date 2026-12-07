@@ -260,6 +260,14 @@ await test('suggestions: each student reads only their own, and cannot write any
   assert.equal(n, 0, 'students cannot change artist genres')
 })
 
+await test('quiet genres: Lo-fi & Chill by default, and each student can change their own only', async () => {
+  const r = await as(maya, (q) => q('select quiet_genres from public.profiles where id = $1', [maya]))
+  assert.deepEqual(r.rows[0].quiet_genres, ['chill'])
+  await as(maya, (q) => q(`update public.profiles set quiet_genres = '{}' where id = $1`, [maya]))
+  const n = await as(maya, (q) => q(`update public.profiles set quiet_genres = '{}' where id = $1`, [liam]).then((x) => x.rowCount))
+  assert.equal(n, 0, 'cannot change someone else\'s')
+})
+
 console.log(results.join('\n'))
 console.log(`\n${passed}/${results.length} passed`)
 await db.end()

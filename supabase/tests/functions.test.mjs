@@ -121,6 +121,8 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   assert.ok(titles.includes('My Way'), '"More from" their own favourite artist, unheard songs only')
   assert.ok(!titles.includes("'S Wonderful") && !titles.includes('Fly Me to the Moon'), 'songs already heard are never suggested (even as a remaster)')
   assert.ok(rows.every((x) => x.score > 0 && x.score <= 1))
+  const artistsSuggested = rows.map((x) => x.name)
+  assert.ok(!artistsSuggested.some((n) => ['Sleepy Fish', 'Lofi Girl', 'Soothing Spore'].includes(n)), 'background (Lo-fi & Chill) music neither shapes picks nor gets suggested: ' + artistsSuggested)
   // Genres got looked up: Sinatra (jazz) -> Classics, the sleep artist -> Lo-fi & Chill, new artists too.
   const g = Object.fromEntries((await sql(`select name, genre from artists where name in ('Frank Sinatra', 'Soothing Spore', 'Dean Martin')`)).map((x) => [x.name, x.genre]))
   assert.deepEqual(g, { 'Frank Sinatra': 'classic', 'Soothing Spore': 'chill', 'Dean Martin': 'classic' })
@@ -130,6 +132,13 @@ await test('suggest: runs at most every few hours unless forced, and replaces th
   const before = (await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n
   await lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm, spotify })
   assert.equal((await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n, before)
+})
+await test('suggest: a student who clears "keep out of my picks" gets lo-fi suggestions too', async () => {
+  await sql(`update profiles set quiet_genres = '{}' where id = $1`, [other])
+  await lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm, spotify })
+  const names = (await sql(`select a.name from suggestions s join tracks t on t.id = s.track_id join artists a on a.id = t.artist_id where s.user_id = $1`, [other])).map((x) => x.name)
+  assert.ok(names.includes('Sleepy Fish') && names.includes('Lofi Girl'), JSON.stringify(names))
+  await sql(`update profiles set quiet_genres = '{chill}' where id = $1`, [other])
 })
 await test('suggest: without a Last.fm API key it reports a setup problem (code lastfm_setup)', async () => {
   const noKey = createLastfm({ apiKey: '', sharedSecret: '', fetch: fakeFetch([]) })

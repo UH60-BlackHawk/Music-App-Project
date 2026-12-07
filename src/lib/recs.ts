@@ -1,5 +1,5 @@
 import type { Data, ID, Track } from '../types'
-import { artists, genreLabel, genreMatches, songKey, trackList, tracks, type GenreFilter } from '../data/catalog'
+import { artists, genreLabel, genreMatches, QUIET_DEFAULT, songKey, trackList, tracks, type GenreFilter } from '../data/catalog'
 import { DAY } from '../data/seed'
 import { canSee, visibleFriends } from './select'
 
@@ -24,12 +24,15 @@ const PER_ARTIST = 2
  *    - friends playing or rating it highly, or sending it to you,
  *    - more by artists you play, your genres, and what's popular at Nobles lately.
  * 4. Mix artists (at most two picks each) and give each pick its strongest reason.
+ * Background listening (the student's "quiet" genres, Lo-fi & Chill by default) counts as heard but doesn't
+ * shape taste, and isn't suggested unless the student filters to that genre.
  * Only activity you're allowed to see (canSee) is used.
  */
 export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[] {
   const now = Date.now()
   const me = s.users.me
   const liked = me.genres ?? []
+  const quiet = new Set(me.quietGenres ?? QUIET_DEFAULT)
   const friends = visibleFriends(s)
   const decay = (at: number) => Math.pow(0.5, Math.max(0, now - at) / HALF_LIFE)
 
@@ -47,7 +50,7 @@ export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[
   const artistW: Record<ID, number> = {}
   const genreW: Record<string, number> = {}
   const add = (artistId: ID, w: number) => {
-    if (!artists[artistId]) return
+    if (!artists[artistId] || quiet.has(artists[artistId].genre)) return
     artistW[artistId] = (artistW[artistId] ?? 0) + w
     genreW[artists[artistId].genre] = (genreW[artists[artistId].genre] ?? 0) + w
   }
@@ -67,6 +70,7 @@ export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[
   for (const l of s.listens) {
     if (l.userId === 'me' || !tracks[l.trackId] || !canSee(s, 'me', l.userId)) continue
     const a = tracks[l.trackId].artistId
+    if (quiet.has(artists[a]?.genre)) continue
     ;(theirs[l.userId] ??= {})[a] = (theirs[l.userId][a] ?? 0) + 1
     if (now - l.at < 30 * DAY) (recent[l.trackId] ??= new Set()).add(l.userId)
   }
@@ -100,6 +104,7 @@ export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[
     if (known(t) || !artists[t.artistId]) continue
     const g = artists[t.artistId].genre
     if (!genreMatches(genre, g, liked)) continue
+    if (quiet.has(g) && genre !== g) continue // background music only when asked for by name
     const artistName = artists[t.artistId].name
     const lf = similar.get(t.id)
     const c = cf[t.id]

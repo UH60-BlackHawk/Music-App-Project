@@ -500,9 +500,9 @@ export function GenreFilterBar({ value, onChange }: { value: GenreFilter; onChan
 }
 
 /** Multi-choice genre chips for picking favourite genres. */
-export function GenrePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+export function GenrePicker({ value, onChange, label = 'Favourite genres' }: { value: string[]; onChange: (v: string[]) => void; label?: string }) {
   return (
-    <div className="chips genre-picker" role="group" aria-label="Favourite genres">
+    <div className="chips genre-picker" role="group" aria-label={label}>
       {GENRES.map(([g, label]) => {
         const on = value.includes(g)
         return (

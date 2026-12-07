@@ -26,7 +26,8 @@ export const SCROBBLES = (now) => [
 
 // Last.fm's public music facts (artist.getsimilar / gettoptracks / gettoptags), keyed by lower-case artist.
 export const LF_SIMILAR = {
-  'frank sinatra': [['Dean Martin', 0.92], ['Bing Crosby', 0.71], ['Clairo', 0.05]],
+  'frank sinatra': [['Dean Martin', 0.92], ['Bing Crosby', 0.71], ['Lofi Girl', 0.4], ['Clairo', 0.05]],
+  'soothing spore': [['Sleepy Fish', 0.95]],
   'laufey': [['Clairo', 0.6], ['Frank Sinatra', 0.3]],
 }
 export const LF_TOP = {
@@ -35,6 +36,9 @@ export const LF_TOP = {
   'bing crosby': ['Swinging on a Star', 'Pennies from Heaven'],
   'clairo': ['Juna', 'Sofia', 'Bags'],
   'laufey': ['From The Start', 'Valentine'],
+  'lofi girl': ['Snowman'],
+  'soothing spore': ['Deep Rest'],
+  'sleepy fish': ['Drift'],
 }
 export const LF_TAGS = {
   'frank sinatra': [['jazz', 100], ['crooner', 70], ['oldies', 50]],
@@ -42,6 +46,8 @@ export const LF_TAGS = {
   'bing crosby': [['christmas', 100], ['swing', 60]],
   'clairo': [['bedroom pop', 100], ['indie', 80]],
   'soothing spore': [['sleep', 100], ['ambient', 90]],
+  'sleepy fish': [['lo-fi', 100]],
+  'lofi girl': [['lofi', 100], ['chillhop', 80]],
   'laufey': [['female vocalists', 100], ['jazz', 90]],
 }
 

@@ -42,10 +42,17 @@ export function pgDb(asUser) {
       return n
     },
     async listenHistory(uid) {
-      const r = await q('select t.title, a.name, a.id artist_id, l.played_at from listens l join tracks t on t.id = l.track_id join artists a on a.id = t.artist_id where l.user_id = $1 order by l.played_at desc limit 5000', [uid])
-      return r.rows.map((x) => ({ title: x.title, artist: x.name, artistId: x.artist_id, at: x.played_at.getTime() }))
+      const r = await q('select t.title, a.name, a.id artist_id, a.genre, l.played_at from listens l join tracks t on t.id = l.track_id join artists a on a.id = t.artist_id where l.user_id = $1 order by l.played_at desc limit 5000', [uid])
+      return r.rows.map((x) => ({ title: x.title, artist: x.name, artistId: x.artist_id, genre: x.genre, at: x.played_at.getTime() }))
     },
-    async suggestedAt(uid) { const r = await q('select suggested_at from profiles where id = $1', [uid]); return r.rows[0]?.suggested_at?.getTime() ?? null },
+    async suggestProfile(uid) {
+      const r = await q('select suggested_at, quiet_genres from profiles where id = $1', [uid])
+      return { suggestedAt: r.rows[0]?.suggested_at?.getTime() ?? null, quietGenres: r.rows[0]?.quiet_genres ?? [] }
+    },
+    async genresByArtistName(names) {
+      const r = await q('select lower(name) n, genre from artists where lower(name) = any($1)', [names.map((x) => x.toLowerCase())])
+      return Object.fromEntries(r.rows.map((x) => [x.n, x.genre]))
+    },
     async saveSuggestions(uid, rows, at) {
       await q('delete from suggestions where user_id = $1', [uid])
       for (const s of rows) await q('insert into suggestions (user_id, track_id, seed, score) values ($1,$2,$3,$4) on conflict do nothing', [uid, s.trackId, s.seed, s.score])

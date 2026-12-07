@@ -19,12 +19,15 @@ export interface Db {
   finishLastfmSync(uid: string, syncedAt: number | null, nowPlaying: string | null): Promise<void>
   insertListens(uid: string, plays: { trackId: string; at: number }[]): Promise<number>
   /** Every song this student has played (newest first, capped), with its artist. */
-  listenHistory(uid: string): Promise<{ title: string; artist: string; artistId: string; at: number }[]>
-  suggestedAt(uid: string): Promise<number | null>
+  listenHistory(uid: string): Promise<{ title: string; artist: string; artistId: string; genre: string; at: number }[]>
+  /** When suggestions last ran, and the genres this student keeps out of For You (background listening). */
+  suggestProfile(uid: string): Promise<{ suggestedAt: number | null; quietGenres: string[] }>
   /** Replace this student's suggestions and stamp the time. */
   saveSuggestions(uid: string, rows: { trackId: string; seed: string; score: number }[], at: number): Promise<void>
   /** Artists whose genre hasn't been looked up yet: `first` ids before any others. */
   artistsNeedingGenre(first: string[], limit: number): Promise<{ id: string; name: string }[]>
+  /** Genre of each named artist already in the catalog (lower-case name -> genre). */
+  genresByArtistName(names: string[]): Promise<Record<string, string>>
   /** Record a looked-up genre (null: Last.fm had nothing useful; only mark it as checked). */
   setArtistGenre(id: string, genre: string | null): Promise<void>
 }
@@ -182,23 +185,41 @@ async function inBatches<T, R>(items: T[], size: number, fn: (x: T) => Promise<R
   return out
 }
 
+/** Look up Last.fm tags for artists Aux has no genre for yet: `first` ids first. Returns how many got a genre. */
+async function tagGenres(db: Db, lastfm: Lastfm, first: string[], limit: number) {
+  const todo = await db.artistsNeedingGenre(first, limit)
+  const tagged = await inBatches(todo, 4, async (a) => {
+    const genre = mapTags(await lastfm.topTags(a.name).catch(() => []))
+    await db.setArtistGenre(a.id, genre)
+    return genre ? 1 : 0
+  })
+  return tagged.reduce((x: number, y) => x + y, 0)
+}
+
 async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: boolean) {
   const { uid, db, lastfm } = ctx
   if (!lastfm.configured) throw new SetupError('LASTFM_API_KEY is missing. Add it in Supabase (Edge Functions → Secrets) to turn on similar-song picks.', 'lastfm_setup')
-  const last = await db.suggestedAt(uid)
-  if (!force && last && Date.now() - last < SUGGEST_EVERY_MS) return { skipped: true }
+  const prof = await db.suggestProfile(uid)
+  if (!force && prof.suggestedAt && Date.now() - prof.suggestedAt < SUGGEST_EVERY_MS) return { skipped: true }
+  const quiet = new Set(prof.quietGenres)
 
-  const history = await db.listenHistory(uid)
+  // Genres first: this student's own artists, so background listening (quiet genres) can be told apart.
+  let history = await db.listenHistory(uid)
+  let tagged = await tagGenres(db, lastfm, [...new Set(history.map((h) => h.artistId))], GENRE_LOOKUPS)
+  if (tagged) history = await db.listenHistory(uid)
+  // Everything played counts as heard; only non-background plays shape taste.
   const heard = new Set(history.map((h) => cleanTitle(h.title) + '|' + h.artist.toLowerCase()))
+  const taste = history.filter((h) => !quiet.has(h.genre))
   // Taste: each play counts less as it gets older (half weight after 30 days).
   const weight = new Map<string, { w: number; artistId: string }>()
-  for (const h of history) {
+  for (const h of taste) {
     const k = h.artist.toLowerCase()
     const e = weight.get(k) ?? { w: 0, artistId: h.artistId }
     e.w += Math.pow(0.5, (Date.now() - h.at) / HALF_LIFE_MS)
     weight.set(k, e)
   }
-  const names = new Map(history.map((h) => [h.artist.toLowerCase(), h.artist]))
+  const names = new Map(taste.map((h) => [h.artist.toLowerCase(), h.artist]))
+  const background = new Set(history.filter((h) => quiet.has(h.genre)).map((h) => h.artist.toLowerCase()))
   const seeds = [...weight.entries()].sort((a, b) => b[1].w - a[1].w).slice(0, SEEDS)
   const top = seeds[0]?.[1].w ?? 1
 
@@ -209,7 +230,7 @@ async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: bool
     const seedW = weight.get(k)!.w / top
     for (const a of list) {
       const key = a.name.toLowerCase()
-      if (weight.has(key)) continue // already one of theirs: covered by "More from" below
+      if (weight.has(key) || background.has(key)) continue // one of theirs ("More from" below), or background music
       const score = seedW * a.match
       const prev = cand.get(key)
       if (!prev || prev.score < score) cand.set(key, { name: a.name, score, seed: names.get(k)! })
@@ -219,11 +240,15 @@ async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: bool
   // Plus unheard songs by their own favourite artists ("More from …"), a little below the best similar ones.
   const more = seeds.slice(0, MORE_FROM_SEEDS).map(([k]) => ({ name: names.get(k)!, score: 0.6 * weight.get(k)!.w / top, seed: names.get(k)! }))
 
-  const songs: { title: string; artist: string; score: number; seed: string }[] = []
+  // Each candidate artist's genre: from the catalog, or Last.fm tags for artists new to Aux. Quiet genres are dropped.
+  const knownGenre = await db.genresByArtistName(picks.map((a) => a.name))
+  const songs: { title: string; artist: string; score: number; seed: string; genre: string | null }[] = []
   await inBatches([...picks, ...more], 4, async (a) => {
+    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? mapTags(await lastfm.topTags(a.name).catch(() => [])) : null)
+    if (genre && quiet.has(genre)) return
     const tops = await lastfm.topTracks(a.name, 6).catch(() => [])
     tops.filter((t) => !heard.has(cleanTitle(t.title) + '|' + t.artist.toLowerCase())).slice(0, SONGS_PER_ARTIST)
-      .forEach((t, i) => songs.push({ title: t.title, artist: t.artist, score: a.score * (i ? 0.85 : 1), seed: a.seed }))
+      .forEach((t, i) => songs.push({ title: t.title, artist: t.artist, score: a.score * (i ? 0.85 : 1), seed: a.seed, genre }))
   })
 
   // Find each song in Aux's catalog, or add it (Last.fm-only ids; the player finds it on Spotify when played).
@@ -238,7 +263,7 @@ async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: bool
       if (!artistId) {
         artistId = 'ar-lf-' + shortHash(s.artist.toLowerCase())
         newArtists.set(s.artist.toLowerCase(), artistId)
-        bundle.artists.push({ id: artistId, name: s.artist, genre: 'pop' })
+        bundle.artists.push({ id: artistId, name: s.artist, genre: s.genre ?? 'pop' })
       }
       const albumId = 'al-lf-' + shortHash(s.title + '|' + s.artist.toLowerCase())
       if (!bundle.albums.some((a) => a.id === albumId)) bundle.albums.push({ id: albumId, title: s.title, artistId, year: 0 })
@@ -250,13 +275,7 @@ async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: bool
   await db.insertCatalog(bundle)
   await db.saveSuggestions(uid, rows, Date.now())
 
-  // Genres: this student's artists and the new ones first, then anyone else's still waiting.
-  const first = [...new Set([...seeds.map(([, e]) => e.artistId), ...history.map((h) => h.artistId), ...newArtists.values()])]
-  const todo = await db.artistsNeedingGenre(first, GENRE_LOOKUPS + newArtists.size)
-  const tagged = await inBatches(todo, 4, async (a) => {
-    const genre = mapTags(await lastfm.topTags(a.name).catch(() => []))
-    await db.setArtistGenre(a.id, genre)
-    return genre ? 1 : 0
-  })
-  return { suggested: rows.length, tagged: tagged.reduce((x: number, y) => x + y, 0) }
+  // Then genres for the new artists, and anyone else's still waiting.
+  tagged += await tagGenres(db, lastfm, [...newArtists.values()], GENRE_LOOKUPS)
+  return { suggested: rows.length, tagged }
 }

@@ -59,6 +59,8 @@ export const GENRES: [id: string, label: string][] = [
   ['pop', 'Pop'], ['hip-hop', 'Hip-Hop'], ['r&b', 'R&B'], ['indie', 'Indie'], ['rock', 'Rock'],
   ['folk', 'Folk'], ['classic', 'Classics'], ['chill', 'Lo-fi & Chill'], ['hyperpop', 'Hyperpop'], ['emo', 'Emo & Pop Punk'],
 ]
+/** Genres kept out of For You unless a student changes it: background listening (sleep, study, lo-fi). */
+export const QUIET_DEFAULT = ['chill']
 export const genreLabel = (g: string) => GENRES.find(([id]) => id === g)?.[1] ?? g
 export const trackGenre = (id: ID) => artists[tracks[id]?.artistId]?.genre ?? ''
 export const albumGenre = (id: ID) => artists[albums[id]?.artistId]?.genre ?? ''

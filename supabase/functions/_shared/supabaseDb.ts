@@ -54,14 +54,23 @@ export function supabaseDb(sb: Client): Db {
       if (Object.keys(patch).length) must(await sb.from('profiles').update(patch).eq('id', uid))
     },
     async listenHistory(uid) {
-      const rows = must(await sb.from('listens').select('played_at, tracks!inner(title, artist_id, artists!inner(name))')
+      const rows = must(await sb.from('listens').select('played_at, tracks!inner(title, artist_id, artists!inner(name, genre))')
         .eq('user_id', uid).order('played_at', { ascending: false }).limit(5000)) ?? []
       // deno-lint-ignore no-explicit-any
-      return rows.map((r: any) => ({ title: r.tracks.title, artist: r.tracks.artists.name, artistId: r.tracks.artist_id, at: Date.parse(r.played_at) }))
+      return rows.map((r: any) => ({ title: r.tracks.title, artist: r.tracks.artists.name, artistId: r.tracks.artist_id, genre: r.tracks.artists.genre, at: Date.parse(r.played_at) }))
     },
-    async suggestedAt(uid) {
-      const r = must(await sb.from('profiles').select('suggested_at').eq('id', uid).single())
-      return r?.suggested_at ? Date.parse(r.suggested_at) : null
+    async suggestProfile(uid) {
+      const r = must(await sb.from('profiles').select('suggested_at, quiet_genres').eq('id', uid).single())
+      return { suggestedAt: r?.suggested_at ? Date.parse(r.suggested_at) : null, quietGenres: r?.quiet_genres ?? [] }
+    },
+    async genresByArtistName(names) {
+      const out: Record<string, string> = {}
+      // One case-insensitive lookup per name (at most 15 candidate artists per run).
+      for (const n of names) {
+        const rows = must(await sb.from('artists').select('name, genre').ilike('name', like(n)).limit(1)) ?? []
+        if (rows[0]) out[n.toLowerCase()] = rows[0].genre
+      }
+      return out
     },
     async saveSuggestions(uid, rows, at) {
       must(await sb.from('suggestions').delete().eq('user_id', uid))

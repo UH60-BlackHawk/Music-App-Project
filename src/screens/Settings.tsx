@@ -8,6 +8,7 @@ import { syncSpotify, useSpotifyStatus } from '../services/spotifySync'
 import { LIVE } from '../services/mode'
 import { LastfmConnect } from '../components/Lastfm'
 import { lastfmConfigured } from '../services/lastfm'
+import { QUIET_DEFAULT } from '../data/catalog'
 import { timeAgo } from '../lib/select'
 import { PRIVACY_OPTIONS } from './Welcome'
 import { ProfilePhoto } from '../components/Photo'
@@ -43,6 +44,13 @@ export default function Settings() {
         <div className="card">
           <GenrePicker value={me.genres ?? []} onChange={(genres) => s.updateMe({ genres })} />
           <p className="fine">{me.genres?.length ? 'Shown on your profile. Tap again to remove.' : 'Pick as many as you like.'}</p>
+        </div>
+      </Section>
+
+      <Section title="Keep out of my picks" kicker="Background listening, like sleep or study music">
+        <div className="card">
+          <GenrePicker value={me.quietGenres ?? QUIET_DEFAULT} onChange={(quietGenres) => s.updateMe({ quietGenres })} label="Genres kept out of For You" />
+          <p className="fine">{(me.quietGenres ?? QUIET_DEFAULT).length ? 'Plays in these genres won’t shape For You, and they won’t be suggested. Tap to change.' : 'Everything you play shapes For You.'}</p>
         </div>
       </Section>
 
