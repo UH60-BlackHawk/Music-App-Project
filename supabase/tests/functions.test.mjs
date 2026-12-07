@@ -97,9 +97,20 @@ await test('Last.fm: sync before connecting gives a clear message', async () => 
 
 // ---------- For You candidates from Last.fm ----------
 const listen = (who, trackId, minsAgo) => sql('insert into listens (user_id, track_id, played_at) values ($1,$2,$3)', [who, trackId, new Date(Date.now() - minsAgo * 60e3)])
-await test('genre tags: junk tags are skipped, crooners are Classics, sleep music is Lo-fi & Chill, nothing useful gives null', () => {
-  assert.equal(mapTags([{ name: 'seen live', count: 100 }, { name: 'oldies', count: 90 }]), 'classic')
-  assert.equal(mapTags([{ name: 'crooner', count: 80 }]), 'classic')
+await test('genre tags: real genres, most specific first; junk and era tags are skipped', () => {
+  // Frank Sinatra's tags on Last.fm look like this:
+  assert.equal(mapTags([{ name: 'jazz', count: 100 }, { name: 'swing', count: 60 }, { name: 'oldies', count: 50 }, { name: 'crooner', count: 40 }]), 'jazz')
+  assert.equal(mapTags([{ name: 'seen live', count: 100 }, { name: 'oldies', count: 90 }, { name: 'swing', count: 60 }]), 'jazz', 'era tags skipped, the first real genre wins')
+  assert.equal(mapTags([{ name: 'classic rock', count: 100 }]), 'rock')
+  assert.equal(mapTags([{ name: 'motown', count: 100 }]), 'soul')
+  assert.equal(mapTags([{ name: 'alternative r&b', count: 100 }]), 'r&b')
+  assert.equal(mapTags([{ name: 'indie folk', count: 100 }]), 'folk')
+  assert.equal(mapTags([{ name: 'post-punk', count: 100 }]), 'alternative')
+  assert.equal(mapTags([{ name: 'lo-fi hip hop', count: 100 }]), 'chill')
+  assert.equal(mapTags([{ name: 'reggaeton', count: 100 }]), 'latin')
+  assert.equal(mapTags([{ name: 'k-pop', count: 100 }]), 'k-pop')
+  assert.equal(mapTags([{ name: 'house', count: 100 }]), 'electronic')
+  assert.equal(mapTags([{ name: 'oldies', count: 100 }, { name: '60s', count: 80 }]), null)
   assert.equal(mapTags([{ name: 'sleep', count: 100 }]), 'chill')
   assert.equal(mapTags([{ name: 'female vocalists', count: 100 }, { name: '60s', count: 50 }]), null)
   assert.equal(mapTags([{ name: 'jazz', count: 2 }]), null, 'barely-used tags do not count')
@@ -125,7 +136,7 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   assert.ok(!artistsSuggested.some((n) => ['Sleepy Fish', 'Lofi Girl', 'Soothing Spore'].includes(n)), 'background (Lo-fi & Chill) music neither shapes picks nor gets suggested: ' + artistsSuggested)
   // Genres got looked up: Sinatra (jazz) -> Classics, the sleep artist -> Lo-fi & Chill, new artists too.
   const g = Object.fromEntries((await sql(`select name, genre from artists where name in ('Frank Sinatra', 'Soothing Spore', 'Dean Martin')`)).map((x) => [x.name, x.genre]))
-  assert.deepEqual(g, { 'Frank Sinatra': 'classic', 'Soothing Spore': 'chill', 'Dean Martin': 'classic' })
+  assert.deepEqual(g, { 'Frank Sinatra': 'jazz', 'Soothing Spore': 'chill', 'Dean Martin': 'jazz' })
 })
 await test('suggest: runs at most every few hours unless forced, and replaces the old list', async () => {
   assert.deepEqual(await lastfmAction({ action: 'suggest' }, { uid: other, db, lastfm, spotify }), { skipped: true })

@@ -6,18 +6,30 @@ export const cleanTitle = (s: string) =>
   s.toLowerCase().replace(/\(.*?\)|\[.*?\]|- .*remaster.*$/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
 const GENRE_RULES: [RegExp, string][] = [
+  // Checked in this order for each tag, so more specific genres come first ("alternative r&b" is R&B,
+  // "indie folk" is Folk, "post-punk" is Alternative). Era tags like "oldies" or "60s" match nothing.
   [/hyperpop|digicore|glitchcore/, 'hyperpop'],
   [/lo-?fi|chillhop|chill|ambient|sleep|study|relax|meditation|downtempo|new age/, 'chill'],
-  [/\bemo\b|pop punk|punk|post-hardcore|screamo/, 'emo'],
-  [/hip hop|hip-hop|\brap\b|trap|drill|grime/, 'hip-hop'],
-  [/r&b|rnb|\bsoul\b|neo soul|funk/, 'r&b'],
-  [/folk|country|americana|bluegrass|singer-songwriter/, 'folk'],
-  [/jazz|swing|big band|crooner|vocal standards|easy listening|lounge|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
+  [/k-?pop|korean/, 'k-pop'],
+  [/latin|reggaeton|salsa|bachata|cumbia|regional mexican|corridos|bossa nova|mpb/, 'latin'],
+  [/reggae|dancehall|\bska\b|\bdub\b/, 'reggae'],
+  [/hip hop|hip-hop|\brap\b|trap|drill|grime|boom bap/, 'hip-hop'],
+  [/r&b|rnb|neo soul/, 'r&b'],
+  [/\bsoul\b|funk|motown|disco|doo-wop|gospel/, 'soul'],
+  [/blues/, 'blues'],
+  [/jazz|swing|big band|bebop|crooner|vocal standards|easy listening|lounge/, 'jazz'],
+  [/classical|orchestra|opera|baroque|symphon|composer/, 'classical'],
+  [/country|bluegrass|honky/, 'country'],
+  [/folk|americana|singer-songwriter|acoustic/, 'folk'],
+  [/metal|deathcore/, 'metal'],
+  [/post-punk|new wave|grunge|alternative|alt-rock/, 'alternative'],
+  [/\bemo\b|punk|post-hardcore|screamo|hardcore/, 'emo'],
+  [/electronic|electronica|\bedm\b|\bhouse\b|techno|trance|dubstep|drum and bass|trip-hop|\bidm\b/, 'electronic'],
   [/indie|bedroom|shoegaze|dream pop|chamber/, 'indie'],
-  [/rock|metal|grunge|garage|psych|alternative/, 'rock'],
-  [/pop|dance|electro|house|edm/, 'pop'],
+  [/rock|garage|psych/, 'rock'],
+  [/pop|dance|synth/, 'pop'],
 ]
-/** Map Spotify's free-text artist genres onto Aux's nine genres. Unknown → pop. */
+/** Map Spotify's free-text artist genres onto Aux's genres. Unknown → pop. */
 export function mapGenre(genres: string[] = []): string {
   for (const g of genres) for (const [re, id] of GENRE_RULES) if (re.test(g.toLowerCase())) return id
   return 'pop'

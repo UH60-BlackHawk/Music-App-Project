@@ -269,13 +269,23 @@ export const useStore = create<Store>()(
       name: LIVE ? 'aux-live-v1' : 'aux-v3',
       partialize: (s) => (LIVE ? ({ theme: s.theme, onboarded: s.onboarded } as unknown as Store) : s),
       // Bump `version` and add a step here to upgrade saved data in place, instead of renaming the key (which wipes it).
-      version: 1,
+      version: 2,
       migrate: (saved, from) => {
         const st = saved as Data
         if (!LIVE && from < 1) {
           // v1: classmates gained favourite genres.
           const fresh = buildSeed().users
           for (const id of Object.keys(st.users ?? {})) if (id !== 'me' && !st.users[id].genres) st.users[id] = { ...st.users[id], genres: fresh[id]?.genres ?? [] }
+        }
+        if (from < 2 && st.users) {
+          // v2: "Classics" was split into real genres (Dec 2026). Classmates get their new genres from the seed;
+          // your own "Classics" becomes Jazz, its closest real genre (change it in Settings).
+          const fresh = LIVE ? {} : buildSeed().users
+          const swap = (gs?: string[]) => gs && [...new Set(gs.map((g) => (g === 'classic' ? 'jazz' : g)))]
+          for (const id of Object.keys(st.users)) {
+            const u = st.users[id]
+            st.users[id] = { ...u, genres: id !== 'me' && fresh[id] ? fresh[id].genres : swap(u.genres), quietGenres: swap(u.quietGenres) }
+          }
         }
         return st as Store
       },

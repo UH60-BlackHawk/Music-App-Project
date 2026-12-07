@@ -13,19 +13,19 @@ const RAW: Raw[] = [
   ['Phoebe Bridgers', 'indie', 'Punisher', 2020, [['Kyoto', 184], ['I Know the End', 344]]],
   ['Clairo', 'indie', 'Charm', 2024, [['Juna', 197], ['Sexy to Someone', 207]]],
   ['Noah Kahan', 'folk', 'Stick Season', 2022, [['Stick Season', 182], ['Northern Attitude', 267]]],
-  ['Zach Bryan', 'folk', 'American Heartbreak', 2022, [['Something in the Orange', 228]]],
+  ['Zach Bryan', 'country', 'American Heartbreak', 2022, [['Something in the Orange', 228]]],
   ['Olivia Rodrigo', 'pop', 'GUTS', 2023, [['vampire', 219], ['bad idea right?', 184]]],
   ['Billie Eilish', 'pop', 'HIT ME HARD AND SOFT', 2024, [['BIRDS OF A FEATHER', 210], ['CHIHIRO', 303]]],
   ['The Weeknd', 'r&b', 'After Hours', 2020, [['Blinding Lights', 200]]],
   ['Frank Ocean', 'r&b', 'Blonde', 2016, [['Nights', 307], ['Pink + White', 184]]],
   ['Mac Miller', 'hip-hop', 'Swimming', 2018, [['Self Care', 345], ['2009', 347]]],
-  ['Fleetwood Mac', 'classic', 'Rumours', 1977, [['Dreams', 257], ['The Chain', 270]]],
+  ['Fleetwood Mac', 'rock', 'Rumours', 1977, [['Dreams', 257], ['The Chain', 270]]],
   ['Arctic Monkeys', 'rock', 'AM', 2013, [['Do I Wanna Know?', 272], ['R U Mine?', 201]]],
   ['Charli xcx', 'hyperpop', 'BRAT', 2024, [['360', 133], ['Apple', 151]]],
   ['Travis Scott', 'hip-hop', 'ASTROWORLD', 2018, [['SICKO MODE', 312]]],
   ['Taylor Swift', 'pop', 'folklore', 2020, [['august', 261], ['cardigan', 239]]],
   ['Mk.gee', 'indie', 'Two Star & The Dream Police', 2024, [['Are You Looking Up', 224]]],
-  ['Outkast', 'classic', 'Speakerboxxx/The Love Below', 2003, [['Hey Ya!', 235]]],
+  ['Outkast', 'hip-hop', 'Speakerboxxx/The Love Below', 2003, [['Hey Ya!', 235]]],
   ['Paramore', 'emo', 'Riot!', 2007, [['Misery Business', 211]]],
   ['My Chemical Romance', 'emo', 'The Black Parade', 2006, [['Welcome to the Black Parade', 311]]],
   ['beabadoobee', 'indie', 'This Is How Tomorrow Moves', 2024, [['Take a Bite', 196]]],
@@ -56,8 +56,10 @@ for (const [artist, genre, album, year, ts] of RAW) {
 
 /** Genres in display order. Every artist has exactly one; songs and albums take their artist's genre. */
 export const GENRES: [id: string, label: string][] = [
-  ['pop', 'Pop'], ['hip-hop', 'Hip-Hop'], ['r&b', 'R&B'], ['indie', 'Indie'], ['rock', 'Rock'],
-  ['folk', 'Folk'], ['classic', 'Classics'], ['chill', 'Lo-fi & Chill'], ['hyperpop', 'Hyperpop'], ['emo', 'Emo & Pop Punk'],
+  ['pop', 'Pop'], ['hip-hop', 'Hip-Hop'], ['r&b', 'R&B'], ['soul', 'Soul & Funk'], ['indie', 'Indie'], ['alternative', 'Alternative'],
+  ['rock', 'Rock'], ['metal', 'Metal'], ['emo', 'Punk & Emo'], ['folk', 'Folk'], ['country', 'Country'], ['jazz', 'Jazz'],
+  ['blues', 'Blues'], ['classical', 'Classical'], ['electronic', 'Electronic & Dance'], ['hyperpop', 'Hyperpop'],
+  ['latin', 'Latin'], ['k-pop', 'K-Pop'], ['reggae', 'Reggae'], ['chill', 'Lo-fi & Chill'],
 ]
 /** Genres kept out of For You unless a student changes it: background listening (sleep, study, lo-fi). */
 export const QUIET_DEFAULT = ['chill']
@@ -112,20 +114,32 @@ export const findArtist = (name: string) => artistList.find((x) => norm(x.name) 
 export const songKey = (t: Track) => norm(t.title) + '|' + norm(artists[t.artistId]?.name ?? '')
 
 /**
- * Map Spotify's free-text artist genres (e.g. "bedroom pop", "southern hip hop") onto Aux's nine genres.
+ * Map Spotify's free-text artist genres (e.g. "bedroom pop", "southern hip hop") onto Aux's genres.
  * Rules run in order; the first genre string that matches anything wins. Unknown → pop.
  */
 const GENRE_RULES: [RegExp, string][] = [
+  // Checked in this order for each tag, so more specific genres come first ("alternative r&b" is R&B,
+  // "indie folk" is Folk, "post-punk" is Alternative). Era tags like "oldies" or "60s" match nothing.
   [/hyperpop|digicore|glitchcore/, 'hyperpop'],
   [/lo-?fi|chillhop|chill|ambient|sleep|study|relax|meditation|downtempo|new age/, 'chill'],
-  [/\bemo\b|pop punk|punk|post-hardcore|screamo/, 'emo'],
-  [/hip hop|hip-hop|\brap\b|trap|drill|grime/, 'hip-hop'],
-  [/r&b|rnb|\bsoul\b|neo soul|funk/, 'r&b'],
-  [/folk|country|americana|bluegrass|singer-songwriter/, 'folk'],
-  [/jazz|swing|big band|crooner|vocal standards|easy listening|lounge|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
+  [/k-?pop|korean/, 'k-pop'],
+  [/latin|reggaeton|salsa|bachata|cumbia|regional mexican|corridos|bossa nova|mpb/, 'latin'],
+  [/reggae|dancehall|\bska\b|\bdub\b/, 'reggae'],
+  [/hip hop|hip-hop|\brap\b|trap|drill|grime|boom bap/, 'hip-hop'],
+  [/r&b|rnb|neo soul/, 'r&b'],
+  [/\bsoul\b|funk|motown|disco|doo-wop|gospel/, 'soul'],
+  [/blues/, 'blues'],
+  [/jazz|swing|big band|bebop|crooner|vocal standards|easy listening|lounge/, 'jazz'],
+  [/classical|orchestra|opera|baroque|symphon|composer/, 'classical'],
+  [/country|bluegrass|honky/, 'country'],
+  [/folk|americana|singer-songwriter|acoustic/, 'folk'],
+  [/metal|deathcore/, 'metal'],
+  [/post-punk|new wave|grunge|alternative|alt-rock/, 'alternative'],
+  [/\bemo\b|punk|post-hardcore|screamo|hardcore/, 'emo'],
+  [/electronic|electronica|\bedm\b|\bhouse\b|techno|trance|dubstep|drum and bass|trip-hop|\bidm\b/, 'electronic'],
   [/indie|bedroom|shoegaze|dream pop|chamber/, 'indie'],
-  [/rock|metal|grunge|garage|psych|alternative/, 'rock'],
-  [/pop|dance|electro|house|edm/, 'pop'],
+  [/rock|garage|psych/, 'rock'],
+  [/pop|dance|synth/, 'pop'],
 ]
 export function mapGenre(spotifyGenres: string[] = []): string {
   for (const g of spotifyGenres) for (const [re, id] of GENRE_RULES) if (re.test(g.toLowerCase())) return id

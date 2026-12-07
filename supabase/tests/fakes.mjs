@@ -42,7 +42,7 @@ export const LF_TOP = {
 }
 export const LF_TAGS = {
   'frank sinatra': [['jazz', 100], ['crooner', 70], ['oldies', 50]],
-  'dean martin': [['seen live', 100], ['oldies', 90]],
+  'dean martin': [['seen live', 100], ['oldies', 90], ['swing', 70], ['crooner', 60]],
   'bing crosby': [['christmas', 100], ['swing', 60]],
   'clairo': [['bedroom pop', 100], ['indie', 80]],
   'soothing spore': [['sleep', 100], ['ambient', 90]],
