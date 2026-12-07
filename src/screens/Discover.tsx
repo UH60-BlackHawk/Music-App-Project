@@ -6,8 +6,6 @@ import { forYou, friendsInto } from '../lib/recs'
 import { isFollowing } from '../lib/select'
 import { Avatar, Cover, Empty, GenreFilterBar, Icon, Section, SpotifyResults, TrackRow } from '../components/ui'
 import { ShareButton } from '../components/Share'
-import { useSuggestStatus } from '../services/suggest'
-import { LIVE } from '../services/mode'
 
 export function FollowButton({ id }: { id: string }) {
   const s = useStore()
@@ -20,7 +18,6 @@ export default function Discover() {
   const s = useStore()
   const [q, setQ] = useState('')
   const nav = useNavigate()
-  const noLastfm = useSuggestStatus((x) => x.unavailable)
   const deps = [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users, s.suggestions, s.catalogExtra]
   const [genre, setGenre] = useState<GenreFilter>('all')
   const fy = useMemo(() => forYou(s, 10, genre), [...deps, genre])
@@ -68,9 +65,8 @@ export default function Discover() {
             <div className="list">
               {fy.length ? fy.map(({ track, reason }) => (
                 <TrackRow key={track.id} track={track} sub={<>{artistOf(track).name} · <em className="reason">{reason}</em></>} />
-              )) : <Empty>{genre === 'all' ? 'Connect Spotify or Last.fm and follow classmates to get picks.' : `No new picks${where} right now.`}</Empty>}
+              )) : <Empty>{genre === 'all' ? 'Connect Spotify and follow classmates to get picks.' : `No new picks${where} right now.`}</Empty>}
             </div>
-            {LIVE && noLastfm && s.admin && <p className="fine">Admin: similar-artist picks and genre tags switch on once the Last.fm API key is added (setup guide, Part C and D).</p>}
           </Section>
 
           <Section title="Your Friends Are Into" kicker="This week">

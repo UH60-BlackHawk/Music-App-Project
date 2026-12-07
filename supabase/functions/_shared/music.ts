@@ -36,12 +36,13 @@ export function mapGenre(genres: string[] = []): string {
 }
 
 /**
- * Aux genre from Last.fm's tags for an artist (most-used first), or null if none of them say anything about
- * genre (tags like "seen live", "female vocalists" or "60s" are skipped). Only well-used tags count.
+ * Aux genre from an artist's tags (Last.fm's or MusicBrainz's, most-used first), or null if none of them say anything about
+ * genre (tags like "seen live", "female vocalists" or "60s" are skipped). Only tags used at least `minCount` times
+ * count (Last.fm counts run 0..100; MusicBrainz counts are raw votes, so it passes 1).
  */
-export function mapTags(tags: { name: string; count?: number }[] = []): string | null {
+export function mapTags(tags: { name: string; count?: number }[] = [], minCount = 5): string | null {
   for (const t of tags.slice(0, 8)) {
-    if (t.count !== undefined && t.count < 5) continue
+    if (t.count !== undefined && t.count < minCount) continue
     const g = t.name.toLowerCase()
     for (const [re, id] of GENRE_RULES) if (re.test(g)) return id
   }

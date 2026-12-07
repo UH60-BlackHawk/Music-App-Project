@@ -122,12 +122,15 @@ export const server = http.createServer(async (req, res) => {
 })
 
 // Run directly: start listening (optionally rebuilding the database first).
-// --functions also serves the Spotify and Last.fm server functions against stand-in services (needs
+// --functions also serves the Spotify, Last.fm and music server functions against stand-in services (needs
 // `node --experimental-strip-types`, since the functions are TypeScript).
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (args.includes('--reset')) await resetDatabase()
   if (args.includes('--functions')) {
-    const { spotifyAction, lastfmAction } = await import('../functions/_shared/handlers.ts')
+    const { spotifyAction, lastfmAction, musicAction } = await import('../functions/_shared/handlers.ts')
+    const { createDeezer } = await import('../functions/_shared/deezer.ts')
+    const { createMusicBrainz } = await import('../functions/_shared/musicbrainz.ts')
+    const { createMusicFacts } = await import('../functions/_shared/facts.ts')
     const { createSpotify } = await import('../functions/_shared/spotify.ts')
     const { createLastfm } = await import('../functions/_shared/lastfm.ts')
     const { pgDb } = await import('./pgdb.mjs')
@@ -137,6 +140,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const signedIn = (uid) => { if (!uid) throw new Error('Sign in first.'); return uid }
     functions.spotify = ({ uid, body, asUser }) => { signedIn(uid); return spotifyAction(body, { db: pgDb(asUser), spotify }) }
     functions.lastfm = ({ uid, body, asUser }) => lastfmAction(body, { uid: signedIn(uid), db: pgDb(asUser), lastfm, spotify })
+    const facts = createMusicFacts({ deezer: createDeezer({ fetch: fakeFetch() }), musicbrainz: createMusicBrainz({ fetch: fakeFetch() }), mbSpacingMs: 0 })
+    functions.music = ({ uid, body, asUser }) => musicAction(body, { uid: signedIn(uid), db: pgDb(asUser), facts })
   }
   server.listen(port, '127.0.0.1', () => console.log(`bridge on http://127.0.0.1:${port}`))
 }

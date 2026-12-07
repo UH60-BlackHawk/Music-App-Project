@@ -51,6 +51,17 @@ export const LF_TAGS = {
   'laufey': [['female vocalists', 100], ['jazz', 90]],
 }
 
+// Deezer and MusicBrainz stand-ins (public data, no keys), built from the same artists.
+const DZ_IDS = {}
+const dzId = (name) => (DZ_IDS[name.toLowerCase()] ??= 1000 + Object.keys(DZ_IDS).length)
+const dzName = (id) => Object.entries(DZ_IDS).find(([, v]) => v === id)?.[0]
+const proper = (lower) => [...Object.keys(LF_TOP), ...Object.keys(LF_SIMILAR)].includes(lower) ? lower.replace(/\b\w/g, (c) => c.toUpperCase()) : lower
+// Deezer files albums under broad genres; MusicBrainz has community tags. Sleep music: no MusicBrainz entry,
+// Deezer says "Electro", but its album titles give it away.
+export const DZ_GENRES = { 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'], 'soothing spore': ['Electro'], 'sleepy fish': ['Electro'], 'lofi girl': ['Rap/Hip Hop'] }
+export const DZ_ALBUMS = { 'soothing spore': ['Deep Sleep Music for Babies', 'Rest'], 'sleepy fish': ['My Room Becomes the Sea'] }
+export const MB_TAGS = { 'frank sinatra': [['jazz', 12], ['vocal jazz', 9], ['traditional pop', 7]], 'dean martin': [['vocal jazz', 4], ['traditional pop', 3]], 'sleepy fish': [['lo-fi', 3], ['chillhop', 2]], 'clairo': [['bedroom pop', 6], ['indie pop', 4]] }
+
 export function fakeFetch(calls = []) {
   return async (url, init = {}) => {
     const u = new URL(url)
@@ -110,6 +121,30 @@ export function fakeFetch(calls = []) {
         const all = SCROBBLES(Date.now()).filter((s) => !s.date || Number(s.date.uts) * 1000 >= from)
         return json({ recenttracks: { track: all, '@attr': { totalPages: '1', user: p.user } } })
       }
+    }
+    if (u.host === 'api.deezer.com') {
+      const path = u.pathname
+      calls.push('deezer:' + path.replace(/\d+/g, ':id'))
+      const known = (n) => LF_TOP[n] || LF_SIMILAR[n] || DZ_GENRES[n]
+      if (path === '/search/artist') {
+        const q = u.searchParams.get('q').toLowerCase()
+        return json({ data: known(q) ? [{ id: dzId(q), name: proper(q) }] : [] })
+      }
+      const m = path.match(/^\/(artist|album)\/(\d+)(?:\/(\w+))?$/)
+      if (m?.[1] === 'album') return json({ genres: { data: (DZ_GENRES[dzName(Math.floor(Number(m[2]) / 10))] ?? []).map((g) => ({ name: g })) } })
+      const name = m && dzName(Number(m[2]))
+      if (!m || !name) return json({ error: { type: 'DataException', message: 'no data', code: 800 } })
+      const limit = Number(u.searchParams.get('limit') ?? 25)
+      if (m[3] === 'related') return json({ data: (LF_SIMILAR[name] ?? []).slice(0, limit).map(([n]) => ({ id: dzId(n), name: n })) })
+      if (m[3] === 'top') return json({ data: (LF_TOP[name] ?? []).slice(0, limit).map((t, i) => ({ id: i + 1, title: t, duration: 180 + i, artist: { id: m[2], name: proper(name) }, album: { title: t } })) })
+      if (m[3] === 'albums') return json({ data: (DZ_ALBUMS[name] ?? [name + ' album']).map((t, i) => ({ id: Number(m[2]) * 10 + i, title: t })) })
+    }
+    if (u.host === 'musicbrainz.org') {
+      calls.push('musicbrainz')
+      if (!/Aux/.test(init.headers?.['User-Agent'] ?? '')) return json({ error: 'missing user agent' }, 403)
+      const name = (u.searchParams.get('query').match(/artist:"(.*)"/) ?? [])[1]?.toLowerCase() ?? ''
+      const tags = MB_TAGS[name]
+      return json({ artists: tags ? [{ name: proper(name), score: 100, tags: tags.map(([t, c]) => ({ name: t, count: c })) }] : [] })
     }
     return json({ error: 'unexpected request ' + url }, 500)
   }

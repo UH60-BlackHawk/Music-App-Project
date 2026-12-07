@@ -5,7 +5,10 @@ import { asUser, resetDatabase } from './bridge.mjs'
 import { pgDb } from './pgdb.mjs'
 import { FAKE, fakeFetch } from './fakes.mjs'
 import { mapTags } from '../functions/_shared/music.ts'
-import { lastfmAction, spotifyAction } from '../functions/_shared/handlers.ts'
+import { lastfmAction, musicAction, spotifyAction } from '../functions/_shared/handlers.ts'
+import { createDeezer } from '../functions/_shared/deezer.ts'
+import { createMusicBrainz } from '../functions/_shared/musicbrainz.ts'
+import { createMusicFacts } from '../functions/_shared/facts.ts'
 import { createSpotify, spotifyIdFromLink } from '../functions/_shared/spotify.ts'
 import { createLastfm } from '../functions/_shared/lastfm.ts'
 
@@ -14,6 +17,7 @@ const calls = []
 const db = pgDb(asUser)
 const spotify = createSpotify({ clientId: FAKE.spotifyId, clientSecret: FAKE.spotifySecret, fetch: fakeFetch(calls) })
 const lastfm = createLastfm({ apiKey: FAKE.lastfmKey, sharedSecret: FAKE.lastfmSecret, fetch: fakeFetch(calls) })
+const facts = createMusicFacts({ deezer: createDeezer({ fetch: fakeFetch(calls) }), musicbrainz: createMusicBrainz({ fetch: fakeFetch(calls) }), mbSpacingMs: 0 })
 const uid = await asUser('service', async (c) => (await c.query(`insert into auth.users (email) values ('mokafor27@nobles.edu') returning id`)).rows[0].id)
 const other = await asUser('service', async (c) => (await c.query(`insert into auth.users (email) values ('lbrennan27@nobles.edu') returning id`)).rows[0].id)
 const sql = (text, params) => asUser('service', (c) => c.query(text, params)).then((r) => r.rows)
@@ -123,7 +127,7 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   for (let i = 0; i < 6; i++) await listen(other, 't-sp-swon', 10 + i)
   await listen(other, 't-sp-fly', 30)
   await listen(other, 't-sp-rest', 40)
-  const r = await lastfmAction({ action: 'suggest' }, { uid: other, db, lastfm, spotify })
+  const r = await musicAction({ action: 'suggest' }, { uid: other, db, facts })
   const rows = await sql(`select t.title, a.name, s.seed, s.score from suggestions s join tracks t on t.id = s.track_id join artists a on a.id = t.artist_id where s.user_id = $1 order by s.score desc`, [other])
   const titles = rows.map((x) => x.title)
   assert.ok(r.suggested >= 4, 'found suggestions: ' + JSON.stringify(rows))
@@ -139,21 +143,29 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   assert.deepEqual(g, { 'Frank Sinatra': 'jazz', 'Soothing Spore': 'chill', 'Dean Martin': 'jazz' })
 })
 await test('suggest: runs at most every few hours unless forced, and replaces the old list', async () => {
-  assert.deepEqual(await lastfmAction({ action: 'suggest' }, { uid: other, db, lastfm, spotify }), { skipped: true })
+  assert.deepEqual(await musicAction({ action: 'suggest' }, { uid: other, db, facts }), { skipped: true })
   const before = (await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n
-  await lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm, spotify })
+  await musicAction({ action: 'suggest', force: true }, { uid: other, db, facts })
   assert.equal((await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n, before)
 })
 await test('suggest: a student who clears "keep out of my picks" gets lo-fi suggestions too', async () => {
   await sql(`update profiles set quiet_genres = '{}' where id = $1`, [other])
-  await lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm, spotify })
+  await musicAction({ action: 'suggest', force: true }, { uid: other, db, facts })
   const names = (await sql(`select a.name from suggestions s join tracks t on t.id = s.track_id join artists a on a.id = t.artist_id where s.user_id = $1`, [other])).map((x) => x.name)
   assert.ok(names.includes('Sleepy Fish') && names.includes('Lofi Girl'), JSON.stringify(names))
   await sql(`update profiles set quiet_genres = '{chill}' where id = $1`, [other])
 })
-await test('suggest: without a Last.fm API key it reports a setup problem (code lastfm_setup)', async () => {
-  const noKey = createLastfm({ apiKey: '', sharedSecret: '', fetch: fakeFetch([]) })
-  await assert.rejects(lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm: noKey, spotify }), (e) => e.code === 'lastfm_setup')
+await test('genres: MusicBrainz tags first, then Deezer album genres; sleep music is caught by its album titles', async () => {
+  assert.equal(await facts.genre('Frank Sinatra'), 'jazz')
+  assert.equal(await facts.genre('Sleepy Fish'), 'chill', 'MusicBrainz says lo-fi')
+  assert.equal(await facts.genre('Soothing Spore'), 'chill', 'no MusicBrainz entry and Deezer says Electro, but the albums are sleep music')
+  assert.equal(await facts.genre('Laufey', false), 'jazz', 'quick path: Deezer only')
+  assert.equal(await facts.genre('Nobody Knows This Artist'), null)
+})
+await test('similar artists come from Deezer in order, with a falling match score', async () => {
+  const list = await facts.similarArtists('Frank Sinatra')
+  assert.deepEqual(list.map((a) => a.name), ['Dean Martin', 'Bing Crosby', 'Lofi Girl', 'Clairo'])
+  assert.ok(list[0].match === 1 && list.every((a, i) => i === 0 || a.match < list[i - 1].match))
 })
 
 await test('search asks Spotify for at most 10 results (Development Mode limit)', async () => {

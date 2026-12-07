@@ -4,7 +4,7 @@ Three free accounts power the real version of Aux:
 
 - **Supabase** is the backend: a database and sign-in service, so classmates share one app instead of each having their own copy in their browser. Start here.
 - **Spotify for Developers** powers searching all of Spotify for everyone, and Spotify sign-in for you and up to four testers.
-- **Last.fm** gives everyone else automatic listening history: each student links their Spotify to Last.fm once.
+- **Last.fm** was going to give everyone else automatic listening history, but since December 2026 Last.fm charges for API keys (Last.fm Pro), so it's **on hold** and Part C is optional. For You's new-song picks and genres use free public music data (Deezer and MusicBrainz) instead, with nothing to set up.
 
 Each part takes about 10 minutes. Parts A and B can be done in either order; Part D needs A, B and C done.
 
@@ -74,9 +74,11 @@ Free Supabase projects pause after a week with no activity. If that happens, ope
 
 ---
 
-## Part C: Last.fm
+## Part C: Last.fm (on hold: skip this)
 
-Last.fm does two jobs in Aux. Its **API key** lets Aux's server look up artists similar to what each student plays (For You's new-song picks) and every artist's genre (Spotify no longer shares genres). Separately, students can link their own Last.fm account for automatic listening history. The first job only needs the API key in Supabase (Part D step 3), so it's worth doing even if nobody links an account yet.
+> Last.fm now requires a paid **Last.fm Pro** subscription (about $5/month) to create or use API keys. Aux no longer needs Last.fm for For You or genres, so skip this part unless you decide later to pay for Pro so students can link Last.fm for automatic listening history.
+
+If you do turn it on later, students can link their own Last.fm account for automatic listening history.
 
 1. Make a free Last.fm account at <https://www.last.fm/join> if you don't have one. (To test it yourself, also open Last.fm's **Settings → Applications** and connect your Spotify, so your plays appear there.)
 2. Go to <https://www.last.fm/api/account/create> and fill in:
@@ -86,7 +88,7 @@ Last.fm does two jobs in Aux. Its **API key** lets Aux's server look up artists 
    - **Callback URL:** `http://127.0.0.1:5173/`
    - Leave the homepage blank. Click **Submit**.
 3. Last.fm shows an **API key** and a **Shared secret**. Copy both.
-   - The **API key** is public: send it to me in our chat and I'll add it to `.env.live` as `VITE_LASTFM_API_KEY`. Also add it to Supabase as `LASTFM_API_KEY` (Part D step 3): that's the copy For You uses.
+   - The **API key** is public: send it to me in our chat and I'll add it to `.env.live` as `VITE_LASTFM_API_KEY`, and add it to Supabase as `LASTFM_API_KEY` (Part D step 3).
    - The **Shared secret** is private: it goes only into Supabase in Part D.
 4. Save `.env` and restart the app (**Shift+F5**, then **F5**).
 
@@ -121,11 +123,10 @@ Searching all of Spotify and importing Last.fm plays run on Supabase, where the 
    npx supabase functions deploy lastfm
    ```
 
-3. Add the secret keys in the Supabase dashboard: **Edge Functions → Secrets** (in some layouts, **Project Settings → Edge Functions**). Add these four, one at a time, with **Name** exactly as written:
+3. Add the secret keys in the Supabase dashboard: **Edge Functions → Secrets** (in some layouts, **Project Settings → Edge Functions**). Add these, one at a time, with **Name** exactly as written:
    - `SPOTIFY_CLIENT_ID`: your Spotify Client ID
    - `SPOTIFY_CLIENT_SECRET`: your Spotify client secret
-   - `LASTFM_API_KEY`: your Last.fm API key
-   - `LASTFM_SHARED_SECRET`: your Last.fm shared secret
+   - `LASTFM_API_KEY` and `LASTFM_SHARED_SECRET`: only if you turned Last.fm back on (Part C)
    Check them carefully: the **Name** must match exactly (all capitals, underscores), and the **Value** must have no spaces before or after. `SPOTIFY_CLIENT_ID` is `194dfd6ca1f440899ad72929dbf6ecbf`. For `SPOTIFY_CLIENT_SECRET`, copy it fresh from the Spotify dashboard (your app → **Settings** → **View client secret**). If you ever clicked **Rotate client secret** there, the old one stops working.
 4. In the app, any song picker now shows **On Spotify** results under the usual list, and you can paste a Spotify song link into it. **Settings → Connected accounts → Last.fm → Connect** links Last.fm.
 
