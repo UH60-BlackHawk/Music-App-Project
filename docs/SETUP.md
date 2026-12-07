@@ -76,6 +76,8 @@ Free Supabase projects pause after a week with no activity. If that happens, ope
 
 ## Part C: Last.fm
 
+Last.fm does two jobs in Aux. Its **API key** lets Aux's server look up artists similar to what each student plays (For You's new-song picks) and every artist's genre (Spotify no longer shares genres). Separately, students can link their own Last.fm account for automatic listening history. The first job only needs the API key in Supabase (Part D step 3), so it's worth doing even if nobody links an account yet.
+
 1. Make a free Last.fm account at <https://www.last.fm/join> if you don't have one. (To test it yourself, also open Last.fm's **Settings → Applications** and connect your Spotify, so your plays appear there.)
 2. Go to <https://www.last.fm/api/account/create> and fill in:
    - **Contact email:** your email
@@ -84,7 +86,7 @@ Free Supabase projects pause after a week with no activity. If that happens, ope
    - **Callback URL:** `http://127.0.0.1:5173/`
    - Leave the homepage blank. Click **Submit**.
 3. Last.fm shows an **API key** and a **Shared secret**. Copy both.
-   - The **API key** is public: send it to me in our chat and I'll add it to `.env.development` as `VITE_LASTFM_API_KEY`.
+   - The **API key** is public: send it to me in our chat and I'll add it to `.env.live` as `VITE_LASTFM_API_KEY`. Also add it to Supabase as `LASTFM_API_KEY` (Part D step 3): that's the copy For You uses.
    - The **Shared secret** is private: it goes only into Supabase in Part D.
 4. Save `.env` and restart the app (**Shift+F5**, then **F5**).
 

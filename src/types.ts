@@ -74,8 +74,13 @@ export interface PredCategory { id: ID; name: string; nominees: string[]; winner
 export interface PredEvent { id: ID; name: string; note: string; startsAt: number; locked: boolean; categories: PredCategory[] }
 export interface Pick { eventId: ID; categoryId: ID; userId: ID; nominee: string }
 
+/** A For You candidate the server found on Last.fm for this student: a song similar to `seed` (an artist they play). */
+export interface SuggestionSeed { trackId: ID; seed: string; score: number }
+
 export interface Data {
   seededAt: number
+  /** Live mode only: For You candidates from the server (similar artists' songs). Ranked in src/lib/recs.ts. */
+  suggestions?: SuggestionSeed[]
   /** Real songs imported from Spotify, re-registered into the catalog on load. */
   catalogExtra?: CatalogExtra
   signedIn: boolean

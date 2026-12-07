@@ -24,6 +24,27 @@ export const SCROBBLES = (now) => [
   { name: 'Espresso', artist: { '#text': 'Sabrina Carpenter' }, album: { '#text': "Short n' Sweet" }, date: { uts: String(Math.floor((now - 70 * 60e3) / 1000)) } },
 ]
 
+// Last.fm's public music facts (artist.getsimilar / gettoptracks / gettoptags), keyed by lower-case artist.
+export const LF_SIMILAR = {
+  'frank sinatra': [['Dean Martin', 0.92], ['Bing Crosby', 0.71], ['Clairo', 0.05]],
+  'laufey': [['Clairo', 0.6], ['Frank Sinatra', 0.3]],
+}
+export const LF_TOP = {
+  'frank sinatra': ['Fly Me to the Moon', 'My Way', "'S Wonderful"],
+  'dean martin': ["That's Amore", 'Everybody Loves Somebody'],
+  'bing crosby': ['Swinging on a Star', 'Pennies from Heaven'],
+  'clairo': ['Juna', 'Sofia', 'Bags'],
+  'laufey': ['From The Start', 'Valentine'],
+}
+export const LF_TAGS = {
+  'frank sinatra': [['jazz', 100], ['crooner', 70], ['oldies', 50]],
+  'dean martin': [['seen live', 100], ['oldies', 90]],
+  'bing crosby': [['christmas', 100], ['swing', 60]],
+  'clairo': [['bedroom pop', 100], ['indie', 80]],
+  'soothing spore': [['sleep', 100], ['ambient', 90]],
+  'laufey': [['female vocalists', 100], ['jazz', 90]],
+}
+
 export function fakeFetch(calls = []) {
   return async (url, init = {}) => {
     const u = new URL(url)
@@ -62,6 +83,21 @@ export function fakeFetch(calls = []) {
         if (api_sig !== want) return json({ error: 13, message: 'Invalid method signature supplied' }, 403)
         if (p.token !== FAKE.lastfmToken) return json({ error: 4, message: 'Unauthorized Token' }, 403)
         return json({ session: { name: FAKE.lastfmUser, key: 'SK', subscriber: 0 } })
+      }
+      const lfArtist = (p.artist ?? '').toLowerCase()
+      const unknownArtist = () => json({ error: 6, message: 'The artist you supplied could not be found' })
+      if (p.method === 'artist.getsimilar') {
+        if (!LF_SIMILAR[lfArtist]) return unknownArtist()
+        return json({ similarartists: { artist: LF_SIMILAR[lfArtist].slice(0, Number(p.limit) || 100).map(([name, match]) => ({ name, match: String(match) })) } })
+      }
+      if (p.method === 'artist.gettoptracks') {
+        if (!LF_TOP[lfArtist]) return unknownArtist()
+        const name = Object.keys(LF_TAGS).concat(Object.keys(LF_TOP)).find((k) => k === lfArtist)
+        return json({ toptracks: { track: LF_TOP[lfArtist].slice(0, Number(p.limit) || 50).map((t) => ({ name: t, artist: { name: p.artist } })), '@attr': { artist: name } } })
+      }
+      if (p.method === 'artist.gettoptags') {
+        if (!LF_TAGS[lfArtist]) return json({ toptags: { tag: [] } })
+        return json({ toptags: { tag: LF_TAGS[lfArtist].map(([name, count]) => ({ name, count })) } })
       }
       if (p.method === 'user.getrecenttracks') {
         const from = Number(p.from ?? 0) * 1000

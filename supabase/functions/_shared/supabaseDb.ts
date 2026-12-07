@@ -53,6 +53,31 @@ export function supabaseDb(sb: Client): Db {
       if (nowPlaying) patch.now_playing = nowPlaying
       if (Object.keys(patch).length) must(await sb.from('profiles').update(patch).eq('id', uid))
     },
+    async listenHistory(uid) {
+      const rows = must(await sb.from('listens').select('played_at, tracks!inner(title, artist_id, artists!inner(name))')
+        .eq('user_id', uid).order('played_at', { ascending: false }).limit(5000)) ?? []
+      // deno-lint-ignore no-explicit-any
+      return rows.map((r: any) => ({ title: r.tracks.title, artist: r.tracks.artists.name, artistId: r.tracks.artist_id, at: Date.parse(r.played_at) }))
+    },
+    async suggestedAt(uid) {
+      const r = must(await sb.from('profiles').select('suggested_at').eq('id', uid).single())
+      return r?.suggested_at ? Date.parse(r.suggested_at) : null
+    },
+    async saveSuggestions(uid, rows, at) {
+      must(await sb.from('suggestions').delete().eq('user_id', uid))
+      if (rows.length) must(await sb.from('suggestions').upsert(rows.map((s) => ({ user_id: uid, track_id: s.trackId, seed: s.seed, score: s.score })), { ignoreDuplicates: true }))
+      must(await sb.from('profiles').update({ suggested_at: new Date(at).toISOString() }).eq('id', uid))
+    },
+    async artistsNeedingGenre(first, limit) {
+      const mine = first.length ? must(await sb.from('artists').select('id, name').is('genre_checked_at', null).in('id', first.slice(0, 300)).limit(limit)) ?? [] : []
+      if (mine.length >= limit) return mine
+      const rest = must(await sb.from('artists').select('id, name').is('genre_checked_at', null).limit(limit)) ?? []
+      // deno-lint-ignore no-explicit-any
+      return [...mine, ...rest.filter((a: any) => !mine.some((m: any) => m.id === a.id))].slice(0, limit)
+    },
+    async setArtistGenre(id, genre) {
+      must(await sb.from('artists').update(genre ? { genre, genre_checked_at: new Date().toISOString() } : { genre_checked_at: new Date().toISOString() }).eq('id', id))
+    },
     async insertListens(uid, plays) {
       if (!plays.length) return 0
       const rows = must(await sb.from('listens').upsert(

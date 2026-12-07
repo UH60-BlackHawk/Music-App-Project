@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert'
 import { asUser, resetDatabase } from './bridge.mjs'
 import { pgDb } from './pgdb.mjs'
 import { FAKE, fakeFetch } from './fakes.mjs'
+import { mapTags } from '../functions/_shared/music.ts'
 import { lastfmAction, spotifyAction } from '../functions/_shared/handlers.ts'
 import { createSpotify, spotifyIdFromLink } from '../functions/_shared/spotify.ts'
 import { createLastfm } from '../functions/_shared/lastfm.ts'
@@ -92,6 +93,47 @@ await test('Last.fm works without Spotify configured (plays still import)', asyn
 })
 await test('Last.fm: sync before connecting gives a clear message', async () => {
   await assert.rejects(lastfmAction({ action: 'sync' }, { uid: other, db, lastfm, spotify }), /Connect Last.fm first/)
+})
+
+// ---------- For You candidates from Last.fm ----------
+const listen = (who, trackId, minsAgo) => sql('insert into listens (user_id, track_id, played_at) values ($1,$2,$3)', [who, trackId, new Date(Date.now() - minsAgo * 60e3)])
+await test('genre tags: junk tags are skipped, crooners are Classics, sleep music is Lo-fi & Chill, nothing useful gives null', () => {
+  assert.equal(mapTags([{ name: 'seen live', count: 100 }, { name: 'oldies', count: 90 }]), 'classic')
+  assert.equal(mapTags([{ name: 'crooner', count: 80 }]), 'classic')
+  assert.equal(mapTags([{ name: 'sleep', count: 100 }]), 'chill')
+  assert.equal(mapTags([{ name: 'female vocalists', count: 100 }, { name: '60s', count: 50 }]), null)
+  assert.equal(mapTags([{ name: 'jazz', count: 2 }]), null, 'barely-used tags do not count')
+})
+await test('suggest: similar artists\' unheard songs, by how much the student plays the seed; heard songs never come back', async () => {
+  // Liam plays Frank Sinatra (a lot) and a sleep-music artist, both imported from Spotify with no genre ("pop").
+  await sql(`insert into artists (id, name, genre) values ('ar-sp-sin', 'Frank Sinatra', 'pop'), ('ar-sp-spore', 'Soothing Spore', 'pop')`)
+  await sql(`insert into albums (id, title, artist_id) values ('al-sp-sin', 'Songs', 'ar-sp-sin'), ('al-sp-spore', 'Rest', 'ar-sp-spore')`)
+  await sql(`insert into tracks (id, title, artist_id, album_id, duration_s) values ('t-sp-swon', '''S Wonderful', 'ar-sp-sin', 'al-sp-sin', 150), ('t-sp-fly', 'Fly Me To The Moon - Remastered', 'ar-sp-sin', 'al-sp-sin', 150), ('t-sp-rest', 'Rest', 'ar-sp-spore', 'al-sp-spore', 150)`)
+  for (let i = 0; i < 6; i++) await listen(other, 't-sp-swon', 10 + i)
+  await listen(other, 't-sp-fly', 30)
+  await listen(other, 't-sp-rest', 40)
+  const r = await lastfmAction({ action: 'suggest' }, { uid: other, db, lastfm, spotify })
+  const rows = await sql(`select t.title, a.name, s.seed, s.score from suggestions s join tracks t on t.id = s.track_id join artists a on a.id = t.artist_id where s.user_id = $1 order by s.score desc`, [other])
+  const titles = rows.map((x) => x.title)
+  assert.ok(r.suggested >= 4, 'found suggestions: ' + JSON.stringify(rows))
+  assert.equal(rows[0].name, 'Dean Martin', 'most similar artist to the most-played seed comes first')
+  assert.equal(rows[0].seed, 'Frank Sinatra')
+  assert.ok(titles.includes('My Way'), '"More from" their own favourite artist, unheard songs only')
+  assert.ok(!titles.includes("'S Wonderful") && !titles.includes('Fly Me to the Moon'), 'songs already heard are never suggested (even as a remaster)')
+  assert.ok(rows.every((x) => x.score > 0 && x.score <= 1))
+  // Genres got looked up: Sinatra (jazz) -> Classics, the sleep artist -> Lo-fi & Chill, new artists too.
+  const g = Object.fromEntries((await sql(`select name, genre from artists where name in ('Frank Sinatra', 'Soothing Spore', 'Dean Martin')`)).map((x) => [x.name, x.genre]))
+  assert.deepEqual(g, { 'Frank Sinatra': 'classic', 'Soothing Spore': 'chill', 'Dean Martin': 'classic' })
+})
+await test('suggest: runs at most every few hours unless forced, and replaces the old list', async () => {
+  assert.deepEqual(await lastfmAction({ action: 'suggest' }, { uid: other, db, lastfm, spotify }), { skipped: true })
+  const before = (await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n
+  await lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm, spotify })
+  assert.equal((await sql('select count(*)::int n from suggestions where user_id = $1', [other]))[0].n, before)
+})
+await test('suggest: without a Last.fm API key it reports a setup problem (code lastfm_setup)', async () => {
+  const noKey = createLastfm({ apiKey: '', sharedSecret: '', fetch: fakeFetch([]) })
+  await assert.rejects(lastfmAction({ action: 'suggest', force: true }, { uid: other, db, lastfm: noKey, spotify }), (e) => e.code === 'lastfm_setup')
 })
 
 await test('search asks Spotify for at most 10 results (Development Mode limit)', async () => {

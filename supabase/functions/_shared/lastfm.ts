@@ -1,4 +1,6 @@
-// Last.fm API: sign-in (proves a student owns the account) and reading their recent plays.
+// Last.fm API: sign-in (proves a student owns the account), reading their recent plays, and public music
+// facts used for For You (similar artists, artists' top songs, genre tags; these need only the API key).
+// deno-lint-ignore-file no-explicit-any
 // Signing needs the shared secret, so this only runs on the server.
 import { md5 } from './md5.ts'
 
@@ -23,8 +25,31 @@ export function createLastfm(opts: { apiKey: string; sharedSecret: string; fetch
     return j
   }
 
+  /** One page of a list from Last.fm, or [] when Last.fm doesn't know the artist (error 6). */
+  const list = async (params: Record<string, string>, pick: (j: any) => unknown) => {
+    try { const x = pick(await call(params)); return Array.isArray(x) ? x : x ? [x] : [] }
+    catch (e) { if (/could not be found|not found/i.test(String(e))) return []; throw e }
+  }
+
   return {
     sign,
+    /** Whether the server has a Last.fm API key at all. */
+    configured: !!opts.apiKey,
+    /** Artists similar to this one, most similar first, with a 0..1 match. */
+    async similarArtists(artist: string, limit = 10): Promise<{ name: string; match: number }[]> {
+      const items = await list({ method: 'artist.getsimilar', artist, limit: String(limit), autocorrect: '1' }, (j) => j?.similarartists?.artist)
+      return items.map((a: any) => ({ name: String(a.name), match: Number(a.match) || 0 })).filter((a) => a.name)
+    },
+    /** An artist's best-known songs, most played first. */
+    async topTracks(artist: string, limit = 5): Promise<{ title: string; artist: string }[]> {
+      const items = await list({ method: 'artist.gettoptracks', artist, limit: String(limit), autocorrect: '1' }, (j) => j?.toptracks?.track)
+      return items.map((t: any) => ({ title: String(t.name ?? ''), artist: String(t.artist?.name ?? artist) })).filter((t) => t.title)
+    },
+    /** The tags listeners gave an artist, most used first (count is 0..100). */
+    async topTags(artist: string): Promise<{ name: string; count: number }[]> {
+      const items = await list({ method: 'artist.gettoptags', artist, autocorrect: '1' }, (j) => j?.toptags?.tag)
+      return items.map((t: any) => ({ name: String(t.name ?? ''), count: Number(t.count) || 0 }))
+    },
     /** Exchange the one-time token from Last.fm's sign-in page for the account's username. */
     async usernameFromToken(token: string): Promise<string> {
       const j = await call({ method: 'auth.getSession', token }, true)

@@ -4,13 +4,15 @@ import App from './App'
 import { startSpotify } from './services/spotifySync'
 import { startLive } from './services/live'
 import { startLastfm } from './services/lastfm'
+import { refreshSuggestions } from './services/suggest'
 import { useStore } from './store'
 import './styles/themes.css'
 import './styles/base.css'
 
 // Live mode: restore the session and load data from the backend (no-op in sample mode).
-// Then finish a Spotify sign-in if one is in progress, and refresh real listening data.
-void startLive().then(startLastfm).then(startSpotify)
+// Then finish a Spotify sign-in if one is in progress, refresh real listening data, and then For You's
+// similar-song candidates (they're based on that listening).
+void startLive().then(startLastfm).then(startSpotify).then(() => refreshSuggestions())
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

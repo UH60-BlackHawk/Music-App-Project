@@ -7,12 +7,13 @@ export const cleanTitle = (s: string) =>
 
 const GENRE_RULES: [RegExp, string][] = [
   [/hyperpop|digicore|glitchcore/, 'hyperpop'],
-  [/emo|pop punk|punk|post-hardcore|screamo/, 'emo'],
-  [/hip hop|rap|trap|drill|grime/, 'hip-hop'],
-  [/r&b|rnb|soul|neo soul|funk/, 'r&b'],
+  [/lo-?fi|chillhop|chill|ambient|sleep|study|relax|meditation|downtempo|new age/, 'chill'],
+  [/\bemo\b|pop punk|punk|post-hardcore|screamo/, 'emo'],
+  [/hip hop|hip-hop|\brap\b|trap|drill|grime/, 'hip-hop'],
+  [/r&b|rnb|\bsoul\b|neo soul|funk/, 'r&b'],
   [/folk|country|americana|bluegrass|singer-songwriter/, 'folk'],
-  [/jazz|swing|big band|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
-  [/indie|bedroom|lo-fi|shoegaze|dream pop|chamber/, 'indie'],
+  [/jazz|swing|big band|crooner|vocal standards|easy listening|lounge|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
+  [/indie|bedroom|shoegaze|dream pop|chamber/, 'indie'],
   [/rock|metal|grunge|garage|psych|alternative/, 'rock'],
   [/pop|dance|electro|house|edm/, 'pop'],
 ]
@@ -20,6 +21,19 @@ const GENRE_RULES: [RegExp, string][] = [
 export function mapGenre(genres: string[] = []): string {
   for (const g of genres) for (const [re, id] of GENRE_RULES) if (re.test(g.toLowerCase())) return id
   return 'pop'
+}
+
+/**
+ * Aux genre from Last.fm's tags for an artist (most-used first), or null if none of them say anything about
+ * genre (tags like "seen live", "female vocalists" or "60s" are skipped). Only well-used tags count.
+ */
+export function mapTags(tags: { name: string; count?: number }[] = []): string | null {
+  for (const t of tags.slice(0, 8)) {
+    if (t.count !== undefined && t.count < 5) continue
+    const g = t.name.toLowerCase()
+    for (const [re, id] of GENRE_RULES) if (re.test(g)) return id
+  }
+  return null
 }
 
 /** A short stable id fragment from text (for songs that exist only on Last.fm). */

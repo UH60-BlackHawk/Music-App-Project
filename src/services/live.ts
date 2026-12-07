@@ -12,7 +12,7 @@
  */
 import { create } from 'zustand'
 import type { Album, Artist, Comment, Data, DailyConfig, HallEntry, ID, Listen, Nma, NmaCategory, NmaPhase, Nomination, Pick, PredEvent, Proposal, Rating, Rec, Report, Track, User, Vote } from '../types'
-import { albums as staticAlbums, artists as staticArtists, registerCatalog, tracks as staticTracks } from '../data/catalog'
+import { albums as staticAlbums, builtIn, registerCatalog, tracks as staticTracks } from '../data/catalog'
 import { useStore } from '../store'
 import { LIVE, liveHooks } from './mode'
 import { remote, type AuthUser } from './remote'
@@ -49,18 +49,20 @@ async function loadAll(): Promise<Partial<Data> & { profileNamed: boolean }> {
   const [profiles, follows, blocks, artists, albums, tracks] = await Promise.all([
     r.select<Row>('profiles'), r.select('follows'), r.select('blocks'), r.select('artists'), r.select('albums'), r.select('tracks'),
   ])
-  // Songs from Spotify / Last.fm that aren't in the built-in sample catalog.
+  // Songs from Spotify / Last.fm that aren't in the built-in sample catalog (all of them on every load, so
+  // changes such as a newly looked-up genre reach the app).
   const extra = {
-    artists: artists.filter((a) => !staticArtists[a.id as string]).map((a): Artist => ({ id: a.id as string, name: a.name as string, genre: a.genre as string, spotifyId: (a.spotify_id as string) ?? undefined })),
-    albums: albums.filter((a) => !staticAlbums[a.id as string]).map((a): Album => ({ id: a.id as string, title: a.title as string, artistId: a.artist_id as string, year: (a.year as number) ?? 0, spotifyId: (a.spotify_id as string) ?? undefined })),
-    tracks: tracks.filter((t) => !staticTracks[t.id as string]).map((t): Track => ({ id: t.id as string, title: t.title as string, artistId: t.artist_id as string, albumId: t.album_id as string, dur: t.duration_s as number, spotifyId: (t.spotify_id as string) ?? undefined })),
+    artists: artists.filter((a) => !builtIn.artists.has(a.id as string)).map((a): Artist => ({ id: a.id as string, name: a.name as string, genre: a.genre as string, spotifyId: (a.spotify_id as string) ?? undefined })),
+    albums: albums.filter((a) => !builtIn.albums.has(a.id as string)).map((a): Album => ({ id: a.id as string, title: a.title as string, artistId: a.artist_id as string, year: (a.year as number) ?? 0, spotifyId: (a.spotify_id as string) ?? undefined })),
+    tracks: tracks.filter((t) => !builtIn.tracks.has(t.id as string)).map((t): Track => ({ id: t.id as string, title: t.title as string, artistId: t.artist_id as string, albumId: t.album_id as string, dur: t.duration_s as number, spotifyId: (t.spotify_id as string) ?? undefined })),
   }
   registerCatalog(extra)
-  for (const t of tracks) if (t.spotify_id && staticTracks[t.id as string]) staticTracks[t.id as string].spotifyId = t.spotify_id as string
+  for (const t of tracks) if (t.spotify_id && builtIn.tracks.has(t.id as string)) staticTracks[t.id as string].spotifyId = t.spotify_id as string
 
-  const [listens, ratings, sent, comments, reports, daily, seasons, events, predCats, picks] = await Promise.all([
+  const [listens, ratings, sent, comments, reports, daily, seasons, events, predCats, picks, suggestions] = await Promise.all([
     r.select('listens', { gte: { played_at: since } }), r.select('ratings'), r.select('songs_sent'), r.select('comments'), r.select('reports'),
     r.select('daily_config'), r.select('nma_seasons', { order: ['created_at', false] }), r.select('pred_events'), r.select('pred_categories'), r.select('pred_picks'),
+    r.select('suggestions').catch(() => [] as Row[]), // only this student's rows (security rules); missing before migration 0005
   ])
   const season = seasons[0]
   seasonId = (season?.id as string) ?? ''
@@ -101,6 +103,7 @@ async function loadAll(): Promise<Partial<Data> & { profileNamed: boolean }> {
     admin: !!me?.is_admin,
     users,
     catalogExtra: extra,
+    suggestions: suggestions.filter((x) => known(x.track_id as string)).map((x) => ({ trackId: x.track_id as string, seed: x.seed as string, score: Number(x.score) })),
     follows: follows.map((f) => [toLocal(f.follower as string)!, toLocal(f.followee as string)!] as [ID, ID]),
     blocks: blocks.map((b) => toLocal(b.blocked as string)!),
     listens: listens.filter((l) => known(l.track_id as string)).map((l): Listen => ({ id: String(l.id), userId: toLocal(l.user_id as string)!, trackId: l.track_id as string, at: ts(l.played_at as string) })).sort((a, b) => b.at - a.at),

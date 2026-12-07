@@ -57,7 +57,7 @@ for (const [artist, genre, album, year, ts] of RAW) {
 /** Genres in display order. Every artist has exactly one; songs and albums take their artist's genre. */
 export const GENRES: [id: string, label: string][] = [
   ['pop', 'Pop'], ['hip-hop', 'Hip-Hop'], ['r&b', 'R&B'], ['indie', 'Indie'], ['rock', 'Rock'],
-  ['folk', 'Folk'], ['classic', 'Classics'], ['hyperpop', 'Hyperpop'], ['emo', 'Emo & Pop Punk'],
+  ['folk', 'Folk'], ['classic', 'Classics'], ['chill', 'Lo-fi & Chill'], ['hyperpop', 'Hyperpop'], ['emo', 'Emo & Pop Punk'],
 ]
 export const genreLabel = (g: string) => GENRES.find(([id]) => id === g)?.[1] ?? g
 export const trackGenre = (id: ID) => artists[tracks[id]?.artistId]?.genre ?? ''
@@ -67,6 +67,9 @@ export const albumGenre = (id: ID) => artists[albums[id]?.artistId]?.genre ?? ''
 export type GenreFilter = 'all' | 'mine' | string
 export const genreMatches = (filter: GenreFilter, genre: string, mine: string[] = []) =>
   filter === 'all' || (filter === 'mine' ? mine.includes(genre) : filter === genre)
+
+/** The built-in sample catalog's ids, fixed at startup (registerCatalog later adds songs to the same maps). */
+export const builtIn = { artists: new Set(Object.keys(artists)), albums: new Set(Object.keys(albums)), tracks: new Set(Object.keys(tracks)) }
 
 export const trackList = Object.values(tracks)
 export const albumList = Object.values(albums)
@@ -90,7 +93,8 @@ export const spotifyLink = (t: Track) =>
 /** Add runtime songs (e.g. imported from Spotify) to the catalog. Existing ids are left alone. */
 export function registerCatalog(extra?: CatalogExtra) {
   if (!extra) return
-  for (const a of extra.artists) if (!artists[a.id]) { artists[a.id] = a; artistList.push(a) }
+  // Known artists keep their object (screens hold references) but take a newer genre (the server tags genres later).
+  for (const a of extra.artists) if (!artists[a.id]) { artists[a.id] = a; artistList.push(a) } else if (a.genre && artists[a.id].genre !== a.genre) artists[a.id].genre = a.genre
   for (const a of extra.albums) if (!albums[a.id]) { albums[a.id] = a; albumList.push(a) }
   for (const t of extra.tracks) if (!tracks[t.id]) { tracks[t.id] = t; trackList.push(t) }
 }
@@ -102,6 +106,8 @@ export const findTrack = (title: string, artist: string) => {
   return trackList.find((x) => norm(x.title) === t && norm(artists[x.artistId]?.name ?? '') === a)
 }
 export const findArtist = (name: string) => artistList.find((x) => norm(x.name) === norm(name))
+/** Same song, any version: "Fly Me To The Moon - Remastered" by Frank Sinatra = "Fly Me to the Moon". */
+export const songKey = (t: Track) => norm(t.title) + '|' + norm(artists[t.artistId]?.name ?? '')
 
 /**
  * Map Spotify's free-text artist genres (e.g. "bedroom pop", "southern hip hop") onto Aux's nine genres.
@@ -109,12 +115,13 @@ export const findArtist = (name: string) => artistList.find((x) => norm(x.name) 
  */
 const GENRE_RULES: [RegExp, string][] = [
   [/hyperpop|digicore|glitchcore/, 'hyperpop'],
-  [/emo|pop punk|punk|post-hardcore|screamo/, 'emo'],
-  [/hip hop|rap|trap|drill|grime/, 'hip-hop'],
-  [/r&b|rnb|soul|neo soul|funk/, 'r&b'],
+  [/lo-?fi|chillhop|chill|ambient|sleep|study|relax|meditation|downtempo|new age/, 'chill'],
+  [/\bemo\b|pop punk|punk|post-hardcore|screamo/, 'emo'],
+  [/hip hop|hip-hop|\brap\b|trap|drill|grime/, 'hip-hop'],
+  [/r&b|rnb|\bsoul\b|neo soul|funk/, 'r&b'],
   [/folk|country|americana|bluegrass|singer-songwriter/, 'folk'],
-  [/jazz|swing|big band|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
-  [/indie|bedroom|lo-fi|shoegaze|dream pop|chamber/, 'indie'],
+  [/jazz|swing|big band|crooner|vocal standards|easy listening|lounge|motown|doo-wop|classic rock|soft rock|oldies|disco|yacht rock|classical/, 'classic'],
+  [/indie|bedroom|shoegaze|dream pop|chamber/, 'indie'],
   [/rock|metal|grunge|garage|psych|alternative/, 'rock'],
   [/pop|dance|electro|house|edm/, 'pop'],
 ]

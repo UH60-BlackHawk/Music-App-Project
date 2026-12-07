@@ -41,5 +41,22 @@ export function pgDb(asUser) {
       for (const p of plays) n += (await q('insert into listens (user_id, track_id, played_at) values ($1,$2,$3) on conflict do nothing', [uid, p.trackId, new Date(p.at)])).rowCount
       return n
     },
+    async listenHistory(uid) {
+      const r = await q('select t.title, a.name, a.id artist_id, l.played_at from listens l join tracks t on t.id = l.track_id join artists a on a.id = t.artist_id where l.user_id = $1 order by l.played_at desc limit 5000', [uid])
+      return r.rows.map((x) => ({ title: x.title, artist: x.name, artistId: x.artist_id, at: x.played_at.getTime() }))
+    },
+    async suggestedAt(uid) { const r = await q('select suggested_at from profiles where id = $1', [uid]); return r.rows[0]?.suggested_at?.getTime() ?? null },
+    async saveSuggestions(uid, rows, at) {
+      await q('delete from suggestions where user_id = $1', [uid])
+      for (const s of rows) await q('insert into suggestions (user_id, track_id, seed, score) values ($1,$2,$3,$4) on conflict do nothing', [uid, s.trackId, s.seed, s.score])
+      await q('update profiles set suggested_at = $2 where id = $1', [uid, new Date(at)])
+    },
+    async artistsNeedingGenre(first, limit) {
+      const r = await q('select id, name from artists where genre_checked_at is null order by (id = any($1)) desc, id limit $2', [first, limit])
+      return r.rows
+    },
+    async setArtistGenre(id, genre) {
+      await q('update artists set genre = coalesce($2, genre), genre_checked_at = now() where id = $1', [id, genre])
+    },
   }
 }

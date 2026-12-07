@@ -1,65 +1,146 @@
 import type { Data, ID, Track } from '../types'
-import { artists, genreLabel, genreMatches, trackList, tracks, type GenreFilter } from '../data/catalog'
+import { artists, genreLabel, genreMatches, songKey, trackList, tracks, type GenreFilter } from '../data/catalog'
 import { DAY } from '../data/seed'
-import { visibleFriends } from './select'
+import { canSee, visibleFriends } from './select'
 
 export interface Suggestion { track: Track; score: number; reason: string }
 
 const first = (name: string) => name.split(' ')[0]
+/** A play counts half as much after this long, so For You follows what you're into now. */
+const HALF_LIFE = 30 * DAY
+/** At most this many picks by one artist, so the list doesn't turn into one artist's discography. */
+const PER_ARTIST = 2
 
 /**
- * "For You": scored entirely from in-app data (my listens, friends' listens/ratings, direct recs).
- * Does not use Spotify's recommendations endpoint. Each suggestion carries its strongest reason.
+ * "For You": songs you haven't heard, ranked by Aux's own algorithm. Never uses Spotify's recommendations.
+ *
+ * 1. Skip anything you already know: songs you've played, rated, sent, or have in your Spotify top tracks
+ *    (any version of the same song, so a remaster doesn't sneak back in).
+ * 2. Build your taste: artists and genres you play, recent plays counting more, plus the genres you picked.
+ * 3. Score every other song in Aux on several signals:
+ *    - similar artists (live mode: candidates the server found on Last.fm, weighted by how much you play the artist
+ *      they're similar to),
+ *    - classmates with similar taste (cosine similarity of artist plays) who play it,
+ *    - friends playing or rating it highly, or sending it to you,
+ *    - more by artists you play, your genres, and what's popular at Nobles lately.
+ * 4. Mix artists (at most two picks each) and give each pick its strongest reason.
+ * Only activity you're allowed to see (canSee) is used.
  */
 export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[] {
-  const liked = s.users.me.genres ?? []
   const now = Date.now()
+  const me = s.users.me
+  const liked = me.genres ?? []
   const friends = visibleFriends(s)
-  const mine = s.listens.filter((l) => l.userId === 'me')
-  const myTrack: Record<ID, number> = {}
-  const myArtist: Record<ID, number> = {}
-  const myGenre: Record<string, number> = {}
-  for (const l of mine) {
-    const t = tracks[l.trackId]
-    myTrack[t.id] = (myTrack[t.id] ?? 0) + 1
-    myArtist[t.artistId] = (myArtist[t.artistId] ?? 0) + 1
-    const g = artists[t.artistId].genre
-    myGenre[g] = (myGenre[g] ?? 0) + 1
-  }
-  const maxArtist = Math.max(1, ...Object.values(myArtist))
-  const maxGenre = Math.max(1, ...Object.values(myGenre))
-  const topGenre = Object.entries(myGenre).sort((a, b) => b[1] - a[1])[0]?.[0]
+  const decay = (at: number) => Math.pow(0.5, Math.max(0, now - at) / HALF_LIFE)
 
-  const weekPlayers: Record<ID, Set<ID>> = {}
+  // 1. What you already know.
+  const knownIds = new Set<ID>()
+  const mine = s.listens.filter((l) => l.userId === 'me' && tracks[l.trackId])
+  for (const l of mine) knownIds.add(l.trackId)
+  for (const r of s.ratings) if (r.userId === 'me' && r.itemType === 'track') knownIds.add(r.itemId)
+  for (const r of s.recs) if (r.fromId === 'me') knownIds.add(r.trackId)
+  for (const id of me.spotifySync?.topTracks ?? []) knownIds.add(id)
+  const knownKeys = new Set([...knownIds].filter((id) => tracks[id]).map((id) => songKey(tracks[id])))
+  const known = (t: Track) => knownIds.has(t.id) || knownKeys.has(songKey(t))
+
+  // 2. Your taste.
+  const artistW: Record<ID, number> = {}
+  const genreW: Record<string, number> = {}
+  const add = (artistId: ID, w: number) => {
+    if (!artists[artistId]) return
+    artistW[artistId] = (artistW[artistId] ?? 0) + w
+    genreW[artists[artistId].genre] = (genreW[artists[artistId].genre] ?? 0) + w
+  }
+  for (const l of mine) add(tracks[l.trackId].artistId, decay(l.at))
+  for (const id of me.spotifySync?.topArtists ?? []) add(id, 1)
+  for (const r of s.ratings) if (r.userId === 'me' && r.itemType === 'track' && r.stars >= 4 && tracks[r.itemId]) add(tracks[r.itemId].artistId, 1)
+  const maxA = Math.max(0, ...Object.values(artistW)) || 1
+  const maxG0 = Math.max(0, ...Object.values(genreW))
+  for (const g of liked) genreW[g] = (genreW[g] ?? 0) + (maxG0 * 0.5 || 1)
+  const maxG = Math.max(0, ...Object.values(genreW)) || 1
+  const topGenre = Object.entries(genreW).sort((a, b) => b[1] - a[1])[0]?.[0]
+
+  // 3a. Classmates with similar taste: cosine similarity between your artist weights and theirs.
+  const theirs: Record<ID, Record<ID, number>> = {}
+  const seen = new Set<string>()
+  const recent: Record<ID, Set<ID>> = {} // track -> visible classmates who played it in the last 30 days
   for (const l of s.listens) {
-    if (now - l.at < 7 * DAY && friends.includes(l.userId)) (weekPlayers[l.trackId] ??= new Set()).add(l.userId)
+    if (l.userId === 'me' || !tracks[l.trackId] || !canSee(s, 'me', l.userId)) continue
+    const a = tracks[l.trackId].artistId
+    ;(theirs[l.userId] ??= {})[a] = (theirs[l.userId][a] ?? 0) + 1
+    if (now - l.at < 30 * DAY) (recent[l.trackId] ??= new Set()).add(l.userId)
+  }
+  const myNorm = Math.sqrt(Object.values(artistW).reduce((x, v) => x + v * v, 0)) || 1
+  const sim: Record<ID, number> = {}
+  for (const [u, vec] of Object.entries(theirs)) {
+    let dot = 0, sq = 0
+    for (const [a, v] of Object.entries(vec)) { dot += v * (artistW[a] ?? 0); sq += v * v }
+    if (dot > 0) sim[u] = dot / (myNorm * Math.sqrt(sq))
+  }
+  // A song's score: the share of "similar-taste weight" (similarity squared, so close matches count far more)
+  // among classmates who play it. 1 = everyone like you plays it; songs that are merely popular score low.
+  const simMass = Object.values(sim).reduce((x, v) => x + v * v, 0) || 1
+  const cf: Record<ID, { score: number; who: ID[] }> = {}
+  for (const l of s.listens) {
+    const w = sim[l.userId]
+    if (!w || seen.has(l.userId + l.trackId)) continue
+    seen.add(l.userId + l.trackId)
+    const e = (cf[l.trackId] ??= { score: 0, who: [] })
+    e.score += (w * w) / simMass
+    if (w >= 0.5) e.who.push(l.userId) // only clearly similar classmates are named in the reason
   }
 
-  const out: Suggestion[] = []
+  // 3b. Other signals.
+  const similar = new Map((s.suggestions ?? []).map((x) => [x.trackId, x]))
+  const weekPlayers: Record<ID, Set<ID>> = {}
+  for (const l of s.listens) if (now - l.at < 7 * DAY && friends.includes(l.userId)) (weekPlayers[l.trackId] ??= new Set()).add(l.userId)
+
+  const scored: Suggestion[] = []
   for (const t of trackList) {
-    const played = myTrack[t.id] ?? 0
-    if (played >= 3) continue // already in rotation
-    if (!genreMatches(genre, artists[t.artistId].genre, liked)) continue
+    if (known(t) || !artists[t.artistId]) continue
+    const g = artists[t.artistId].genre
+    if (!genreMatches(genre, g, liked)) continue
+    const artistName = artists[t.artistId].name
+    const lf = similar.get(t.id)
+    const c = cf[t.id]
     const players = [...(weekPlayers[t.id] ?? [])]
     const high = s.ratings.filter((r) => friends.includes(r.userId) && r.stars >= 4 && !r.hidden && (r.itemId === t.id || r.itemId === t.albumId))
     const sent = s.recs.filter((r) => r.toId === 'me' && r.trackId === t.id && !s.blocks.includes(r.fromId))
-    const artistAff = (myArtist[t.artistId] ?? 0) / maxArtist
-    const g = artists[t.artistId].genre
-    const genreAff = (myGenre[g] ?? 0) / maxGenre
+    const artistAff = (artistW[t.artistId] ?? 0) / maxA
+    const genreAff = (genreW[g] ?? 0) / maxG
+    const popular = Math.min(1, (recent[t.id]?.size ?? 0) / 5)
+    const lfMore = lf && lf.seed.toLowerCase() === artistName.toLowerCase()
+    // Social signals count fully for songs that fit your taste, and less for ones that don't.
+    const fit = 0.35 + 0.65 * Math.max(genreAff, artistAff, liked.includes(g) ? 0.8 : 0)
 
     const parts: [number, string][] = [
-      [players.length * 3, players.length > 1 ? `${players.length} friends played this this week` : players.length ? `${first(s.users[players[0]].name)} played this this week` : ''],
-      [high.length * 2.5, high.length ? `${first(s.users[high[0].userId].name)} rated ${high[0].itemType === 'album' ? 'the album' : 'this'} ★ ${high[0].stars}` : ''],
-      [sent.length * 4, sent.length ? `${first(s.users[sent[0].fromId].name)} sent you this` : ''],
-      [artistAff * 4, artistAff > 0 ? `Because you listen to ${artists[t.artistId].name}` : ''],
-      [genreAff * 2, genreAff > 0 ? (g === topGenre ? `Big in ${genreLabel(g)}, your top genre` : `Because you listen to ${genreLabel(g)}`) : ''],
-      [liked.includes(g) ? 2.5 : 0, liked.includes(g) ? `Because you like ${genreLabel(g)}` : ''],
+      [lf ? 5 * lf.score : 0, lf && lf.score >= 0.2 ? (lfMore ? `More from ${artistName}` : `Similar to ${lf.seed}`) : ''],
+      [c ? 6 * c.score : 0, c?.who.length ? (c.who.length > 1 ? `Played by ${c.who.length} classmates with taste like yours` : `${first(s.users[c.who[0]].name)} has taste like yours and plays this`) : ''],
+      [Math.min(players.length, 3) * 1.4 * fit, players.length > 1 ? `${players.length} friends played this this week` : players.length ? `${first(s.users[players[0]].name)} played this this week` : ''],
+      [Math.min(high.length, 2) * 1.6 * fit, high.length ? `${first(s.users[high[0].userId].name)} rated ${high[0].itemType === 'album' ? 'the album' : 'this'} ★ ${high[0].stars}` : ''],
+      [sent.length ? 1.5 : 0, sent.length ? `${first(s.users[sent[0].fromId].name)} sent you this` : ''],
+      [lfMore ? 0 : artistAff * 2.5, artistAff > 0 ? `More from ${artistName}` : ''],
+      [genreAff * 1.5, genreAff > 0 ? (g === topGenre ? `Big in ${genreLabel(g)}, your top genre` : `Because you listen to ${genreLabel(g)}`) : ''],
+      [liked.includes(g) ? 1.5 : 0, liked.includes(g) ? `Because you like ${genreLabel(g)}` : ''],
+      [popular * fit, popular > 0 ? 'Popular at Nobles this month' : ''],
     ]
-    const score = parts.reduce((a, p) => a + p[0], 0) - played * 1.5
-    const best = parts.filter((p) => p[1]).sort((a, b) => b[0] - a[0])[0]
-    if (score > 0.5 && best) out.push({ track: t, score, reason: best[1] })
+    const score = parts.reduce((a, p) => a + p[0], 0)
+    const best = parts.filter((p) => p[1] && p[0] > 0).sort((a, b) => b[0] - a[0])[0]
+    if (score > 0.6 && best) scored.push({ track: t, score, reason: best[1] })
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, n)
+
+  // 4. Mix artists: best first, at most PER_ARTIST each; top up from the rest only if there aren't enough.
+  scored.sort((a, b) => b.score - a.score)
+  const out: Suggestion[] = []
+  const perArtist: Record<ID, number> = {}
+  for (const x of scored) {
+    if (out.length >= n) break
+    if ((perArtist[x.track.artistId] ?? 0) >= PER_ARTIST) continue
+    perArtist[x.track.artistId] = (perArtist[x.track.artistId] ?? 0) + 1
+    out.push(x)
+  }
+  for (const x of scored) if (out.length < n && !out.includes(x)) out.push(x)
+  return out
 }
 
 /** "Your Friends Are Into": what the people I follow (and can see) played most this week. */

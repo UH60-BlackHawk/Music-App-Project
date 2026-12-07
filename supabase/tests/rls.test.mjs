@@ -249,6 +249,17 @@ await test('prediction points: 10 per correct pick, nothing to buy', async () =>
   assert.deepEqual(r.rows, [{ user_id: maya, points: '10' }])
 })
 
+// ---------- For You suggestions (written by the server only) ----------
+await test('suggestions: each student reads only their own, and cannot write any', async () => {
+  await db.query(`insert into public.suggestions (user_id, track_id, seed, score) values ($1, 't-juna', 'Laufey', 0.8), ($2, 't-luther', 'SZA', 0.7)`, [maya, liam])
+  const mine = await as(maya, (q) => q('select track_id from public.suggestions'))
+  assert.deepEqual(mine.rows.map((r) => r.track_id), ['t-juna'])
+  await denied(as(maya, (q) => q(`insert into public.suggestions (user_id, track_id, seed, score) values ($1, 't-luther', 'x', 1)`, [maya])))
+  await denied(as(maya, (q) => q(`update public.profiles set suggested_at = now() where id = $1`, [maya])))
+  const n = await as(maya, (q) => q(`update public.artists set genre = 'rock' where id = 'ar-kendrick-lamar'`).then((r) => r.rowCount).catch(() => 0))
+  assert.equal(n, 0, 'students cannot change artist genres')
+})
+
 console.log(results.join('\n'))
 console.log(`\n${passed}/${results.length} passed`)
 await db.end()

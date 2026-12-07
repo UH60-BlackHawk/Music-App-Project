@@ -1,6 +1,6 @@
 // What the server functions actually do. Runtime-agnostic: the Supabase wrappers (../spotify/index.ts,
 // ../lastfm/index.ts) and the local test bridge both call these with their own database and fetch.
-import { cleanTitle, emptyBundle, shortHash, type CatalogBundle, type CatalogTrack } from './music.ts'
+import { cleanTitle, emptyBundle, mapTags, shortHash, type CatalogBundle, type CatalogTrack } from './music.ts'
 import { spotifyIdFromLink, type Spotify, type SpTrack } from './spotify.ts'
 import type { Lastfm } from './lastfm.ts'
 
@@ -18,6 +18,21 @@ export interface Db {
   linkLastfm(uid: string, username: string): Promise<void>
   finishLastfmSync(uid: string, syncedAt: number | null, nowPlaying: string | null): Promise<void>
   insertListens(uid: string, plays: { trackId: string; at: number }[]): Promise<number>
+  /** Every song this student has played (newest first, capped), with its artist. */
+  listenHistory(uid: string): Promise<{ title: string; artist: string; artistId: string; at: number }[]>
+  suggestedAt(uid: string): Promise<number | null>
+  /** Replace this student's suggestions and stamp the time. */
+  saveSuggestions(uid: string, rows: { trackId: string; seed: string; score: number }[], at: number): Promise<void>
+  /** Artists whose genre hasn't been looked up yet: `first` ids before any others. */
+  artistsNeedingGenre(first: string[], limit: number): Promise<{ id: string; name: string }[]>
+  /** Record a looked-up genre (null: Last.fm had nothing useful; only mark it as checked). */
+  setArtistGenre(id: string, genre: string | null): Promise<void>
+}
+
+/** A missing server key: an admin fix, reported as `code` so the app can stay quiet for students. */
+export class SetupError extends Error {
+  code: string
+  constructor(message: string, code: string) { super(message); this.code = code }
 }
 
 export class UserError extends Error {}
@@ -100,6 +115,7 @@ export async function lastfmAction(body: Record<string, unknown>, ctx: { uid: st
     return { username, ...(await syncLastfm(ctx)) }
   }
   if (body.action === 'sync') return syncLastfm(ctx)
+  if (body.action === 'suggest') return suggest(ctx, body.force === true)
   throw new UserError('Unknown action')
 }
 
@@ -146,4 +162,101 @@ async function syncLastfm(ctx: { uid: string; db: Db; lastfm: Lastfm; spotify: S
   const latest = plays.reduce((m, p) => Math.max(m, p.at), prof.syncedAt ?? 0)
   await db.finishLastfmSync(uid, latest || null, now ? idFor(now) ?? null : null)
   return { imported, seen: scrobbles.length }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// For You candidates. Spotify no longer gives Development Mode apps recommendations or genres, so the server
+// asks Last.fm (public data, API key only) for artists similar to the ones this student plays, and their
+// best-known songs the student hasn't heard. These are only candidates: the app's own algorithm
+// (src/lib/recs.ts) ranks them alongside classmates' listening and gives each pick its reason.
+// The same run looks up genre tags for artists Aux doesn't have a genre for yet.
+// ---------------------------------------------------------------------------------------------------------
+const SUGGEST_EVERY_MS = 6 * 3600e3
+const HALF_LIFE_MS = 30 * 864e5
+const SEEDS = 6, SIMILAR_PER_SEED = 10, CANDIDATE_ARTISTS = 15, SONGS_PER_ARTIST = 2, MORE_FROM_SEEDS = 3, GENRE_LOOKUPS = 25
+
+/** Run `fn` over `items`, a few at a time (Last.fm asks for a gentle request rate). */
+async function inBatches<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)))
+  return out
+}
+
+async function suggest(ctx: { uid: string; db: Db; lastfm: Lastfm }, force: boolean) {
+  const { uid, db, lastfm } = ctx
+  if (!lastfm.configured) throw new SetupError('LASTFM_API_KEY is missing. Add it in Supabase (Edge Functions → Secrets) to turn on similar-song picks.', 'lastfm_setup')
+  const last = await db.suggestedAt(uid)
+  if (!force && last && Date.now() - last < SUGGEST_EVERY_MS) return { skipped: true }
+
+  const history = await db.listenHistory(uid)
+  const heard = new Set(history.map((h) => cleanTitle(h.title) + '|' + h.artist.toLowerCase()))
+  // Taste: each play counts less as it gets older (half weight after 30 days).
+  const weight = new Map<string, { w: number; artistId: string }>()
+  for (const h of history) {
+    const k = h.artist.toLowerCase()
+    const e = weight.get(k) ?? { w: 0, artistId: h.artistId }
+    e.w += Math.pow(0.5, (Date.now() - h.at) / HALF_LIFE_MS)
+    weight.set(k, e)
+  }
+  const names = new Map(history.map((h) => [h.artist.toLowerCase(), h.artist]))
+  const seeds = [...weight.entries()].sort((a, b) => b[1].w - a[1].w).slice(0, SEEDS)
+  const top = seeds[0]?.[1].w ?? 1
+
+  // Similar artists, scored by how much this student plays the seed times how similar Last.fm says it is.
+  const cand = new Map<string, { name: string; score: number; seed: string }>()
+  const similar = await inBatches(seeds, 3, async ([k]) => ({ k, list: await lastfm.similarArtists(names.get(k)!, SIMILAR_PER_SEED).catch(() => []) }))
+  for (const { k, list } of similar) {
+    const seedW = weight.get(k)!.w / top
+    for (const a of list) {
+      const key = a.name.toLowerCase()
+      if (weight.has(key)) continue // already one of theirs: covered by "More from" below
+      const score = seedW * a.match
+      const prev = cand.get(key)
+      if (!prev || prev.score < score) cand.set(key, { name: a.name, score, seed: names.get(k)! })
+    }
+  }
+  const picks = [...cand.values()].sort((a, b) => b.score - a.score).slice(0, CANDIDATE_ARTISTS)
+  // Plus unheard songs by their own favourite artists ("More from …"), a little below the best similar ones.
+  const more = seeds.slice(0, MORE_FROM_SEEDS).map(([k]) => ({ name: names.get(k)!, score: 0.6 * weight.get(k)!.w / top, seed: names.get(k)! }))
+
+  const songs: { title: string; artist: string; score: number; seed: string }[] = []
+  await inBatches([...picks, ...more], 4, async (a) => {
+    const tops = await lastfm.topTracks(a.name, 6).catch(() => [])
+    tops.filter((t) => !heard.has(cleanTitle(t.title) + '|' + t.artist.toLowerCase())).slice(0, SONGS_PER_ARTIST)
+      .forEach((t, i) => songs.push({ title: t.title, artist: t.artist, score: a.score * (i ? 0.85 : 1), seed: a.seed }))
+  })
+
+  // Find each song in Aux's catalog, or add it (Last.fm-only ids; the player finds it on Spotify when played).
+  const bundle = emptyBundle()
+  const newArtists = new Map<string, string>() // name (lower) -> new artist id
+  const rows: { trackId: string; seed: string; score: number }[] = []
+  for (const s of songs) {
+    const known = (await db.tracksByArtistName(s.artist)).find((x) => cleanTitle(x.title) === cleanTitle(s.title))
+    let trackId = known?.id
+    if (!trackId) {
+      let artistId = (await db.artistIdByName(s.artist)) ?? newArtists.get(s.artist.toLowerCase())
+      if (!artistId) {
+        artistId = 'ar-lf-' + shortHash(s.artist.toLowerCase())
+        newArtists.set(s.artist.toLowerCase(), artistId)
+        bundle.artists.push({ id: artistId, name: s.artist, genre: 'pop' })
+      }
+      const albumId = 'al-lf-' + shortHash(s.title + '|' + s.artist.toLowerCase())
+      if (!bundle.albums.some((a) => a.id === albumId)) bundle.albums.push({ id: albumId, title: s.title, artistId, year: 0 })
+      trackId = 't-lf-' + shortHash(cleanTitle(s.title) + '|' + s.artist.toLowerCase())
+      if (!bundle.tracks.some((t) => t.id === trackId)) bundle.tracks.push({ id: trackId, title: s.title, artistId, albumId, dur: 180 })
+    }
+    if (!rows.some((r) => r.trackId === trackId)) rows.push({ trackId, seed: s.seed, score: Math.round(Math.min(1, s.score) * 1000) / 1000 })
+  }
+  await db.insertCatalog(bundle)
+  await db.saveSuggestions(uid, rows, Date.now())
+
+  // Genres: this student's artists and the new ones first, then anyone else's still waiting.
+  const first = [...new Set([...seeds.map(([, e]) => e.artistId), ...history.map((h) => h.artistId), ...newArtists.values()])]
+  const todo = await db.artistsNeedingGenre(first, GENRE_LOOKUPS + newArtists.size)
+  const tagged = await inBatches(todo, 4, async (a) => {
+    const genre = mapTags(await lastfm.topTags(a.name).catch(() => []))
+    await db.setArtistGenre(a.id, genre)
+    return genre ? 1 : 0
+  })
+  return { suggested: rows.length, tagged: tagged.reduce((x: number, y) => x + y, 0) }
 }
