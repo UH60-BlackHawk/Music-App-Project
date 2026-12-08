@@ -291,6 +291,8 @@ h3 { font-size: calc(16px * var(--head-scale)); }
 .detail-hero .cover { box-shadow: var(--shadow), 0 14px 34px rgba(0, 0, 0, 0.22); margin-bottom: 8px; }
 .detail-sub { color: var(--muted); }
 .detail-sub a { color: var(--accent-text); font-weight: 600; }
+.detail-genre { margin-top: 2px; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .detail-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
 .trophy-shelf { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .trophy-card { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius); text-decoration: none; color: inherit; border: var(--border-w) var(--border-style) color-mix(in srgb, var(--trophy-b) 60%, var(--border)); background: linear-gradient(110deg, color-mix(in srgb, var(--trophy-b) 24%, var(--surface)), var(--surface) 70%); }

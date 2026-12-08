@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import type { CatalogExtra, Data, ID, ItemType, NmaPhase, Privacy, Report, ThemeId, User } from './types'
 import { buildSeed, DAY, emptyLiveData, genListens, ME_TASTES, mulberry32, seedNominations, uid } from './data/seed'
 import { LIVE, liveHooks } from './services/mode'
-import { registerCatalog, tid, tracks } from './data/catalog'
+import { artists, registerCatalog, tid, tracks } from './data/catalog'
 import type { SpotifyImport } from './services/spotify'
 
 interface Actions {
@@ -16,6 +16,8 @@ interface Actions {
   updateMe(patch: Partial<User>): void
   connect(): number
   applySpotifyImport(d: SpotifyImport): void
+  /** Admin: set an artist's genre by hand (locked against automatic lookups in live mode). */
+  setArtistGenre(artistId: ID, genre: string): void
   /** Add songs (e.g. picked from Spotify search) to the catalog; in live mode they're saved to the shared catalog. */
   addCatalog(extra: CatalogExtra): void
   disconnect(): void
@@ -85,6 +87,12 @@ export const useStore = create<Store>()(
         resetDemo: () => { if (!LIVE) set({ ...buildSeed() }) },
         setTheme: (theme) => set({ theme }),
         setAdmin: (admin) => set({ admin }),
+        setArtistGenre: (artistId, genre) => {
+          if (!get().admin || !artists[artistId]) return
+          artists[artistId].genre = genre
+          if (LIVE) return void liveHooks.setArtistGenre?.(artistId, genre)
+          set((s) => ({ genreOverrides: { ...(s.genreOverrides ?? {}), [artistId]: genre } }))
+        },
         updateMe: me,
         connect: () => {
           if (LIVE) return 0 // live mode never invents listening data
@@ -294,6 +302,7 @@ export const useStore = create<Store>()(
       onRehydrateStorage: () => (st) => {
         if (!st || LIVE) return
         registerCatalog(st.catalogExtra)
+        for (const [id, g] of Object.entries(st.genreOverrides ?? {})) if (artists[id]) artists[id].genre = g
         if (st.listens.some((l) => !tracks[l.trackId])) useStore.setState({ listens: st.listens.filter((l) => tracks[l.trackId]) })
       },
     },

@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import type { ID, ItemType } from '../types'
-import { albumOf, albumTracks, albums, artistOf, artists, fmt, tracks } from '../data/catalog'
+import { albumOf, albumTracks, albums, artistOf, artists, fmt, genreLabel, GENRES, tracks } from '../data/catalog'
 import { avgRating, canSee, moderate, myRating, optedInListens, reviewsFor, timeAgo, trophiesForItem } from '../lib/select'
 import { Trophy } from '../components/Brand'
 import { ShareButton } from '../components/Share'
-import { Avatar, ClipPlayer, Cover, Empty, Icon, OpenIn, ReportButton, Section, StarInput, Stars, TopBar, TrackRow, UserLink } from '../components/ui'
+import { Avatar, ClipPlayer, Cover, Empty, Icon, OpenIn, ReportButton, Section, Sheet, StarInput, Stars, TopBar, TrackRow, UserLink } from '../components/ui'
 
 function Trophies({ id }: { id: ID }) {
   const hall = useStore((s) => s.nma.hall)
@@ -76,6 +76,37 @@ function RatingBlock({ type, id }: { type: ItemType; id: ID }) {
   )
 }
 
+/**
+ * The artist's genre, under the title. Admins can change it (genre data from outside sources is sometimes
+ * wrong); a hand-set genre is locked so automatic lookups don't change it back.
+ */
+function GenreLine({ artistId }: { artistId: ID }) {
+  const s = useStore()
+  const [open, setOpen] = useState(false)
+  const a = artists[artistId]
+  if (!a) return null
+  const g = s.genreOverrides?.[artistId] ?? a.genre
+  return (
+    <>
+      <p className="fine detail-genre">
+        {genreLabel(g)}{s.admin && <> · <button className="link-btn" onClick={() => setOpen(true)}>Change genre</button></>}
+      </p>
+      {s.admin && (
+        <Sheet open={open} onClose={() => setOpen(false)} title={`Genre for ${a.name}`}>
+          <p className="muted">Applies to all of {a.name}’s songs and albums, for everyone. Automatic genre lookups won’t change it back.</p>
+          <div className="chips genre-picker" role="radiogroup" aria-label="Genre">
+            {GENRES.map(([id, label]) => (
+              <button key={id} className={`chip ${id === g ? 'on' : ''}`} role="radio" aria-checked={id === g} onClick={() => { s.setArtistGenre(artistId, id); setOpen(false) }}>
+                {id === g && <Icon name="check" size={13} />}{label}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </>
+  )
+}
+
 export function TrackPage() {
   const { id = '' } = useParams()
   const s = useStore()
@@ -91,6 +122,7 @@ export function TrackPage() {
         <Cover id={id} size={168} />
         <h1>{t.title}</h1>
         <p className="detail-sub">{artistOf(t).name} · <Link to={`/album/${album.id}`}>{album.title}</Link> · {fmt(t.dur)}</p>
+        <GenreLine artistId={t.artistId} />
         <p className="fine">{plays} play{plays === 1 ? '' : 's'} at Nobles</p>
         <div className="detail-actions">
           <ShareButton trackId={id} className="btn primary" label="Share" />
@@ -126,7 +158,8 @@ export function AlbumPage() {
       <div className="detail-hero">
         <Cover id={id} size={168} />
         <h1>{a.title}</h1>
-        <p className="detail-sub">{artists[a.artistId].name} · {a.year}</p>
+        <p className="detail-sub">{artists[a.artistId].name}{a.year ? ` · ${a.year}` : ''}</p>
+        <GenreLine artistId={a.artistId} />
       </div>
       <Trophies id={id} />
       <Section title="Songs">

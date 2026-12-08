@@ -82,15 +82,16 @@ export function supabaseDb(sb: Client): Db {
       const shape = (a: any) => ({ id: a.id, name: a.name, title: a.tracks?.[0]?.title ?? undefined })
       const ids = first.slice(0, 300)
       // deno-lint-ignore no-explicit-any
-      const mine: any[] = ids.length ? must(await sb.from('artists').select('id, name, tracks(title)').is('genre_checked_at', null).in('id', ids).limit(300)) ?? [] : []
+      const mine: any[] = ids.length ? must(await sb.from('artists').select('id, name, tracks(title)').is('genre_checked_at', null).eq('genre_locked', false).in('id', ids).limit(300)) ?? [] : []
       mine.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) // keep the caller's order (most played first)
       if (onlyFirst || mine.length >= limit) return mine.slice(0, limit).map(shape)
-      const rest = must(await sb.from('artists').select('id, name, tracks(title)').is('genre_checked_at', null).limit(limit)) ?? []
+      const rest = must(await sb.from('artists').select('id, name, tracks(title)').is('genre_checked_at', null).eq('genre_locked', false).limit(limit)) ?? []
       // deno-lint-ignore no-explicit-any
       return [...mine, ...rest.filter((a: any) => !mine.some((m) => m.id === a.id))].slice(0, limit).map(shape)
     },
     async setArtistGenre(id, genre) {
-      must(await sb.from('artists').update(genre ? { genre, genre_checked_at: new Date().toISOString() } : { genre_checked_at: new Date().toISOString() }).eq('id', id))
+      // Never touch a genre an admin set by hand (genre_locked).
+      must(await sb.from('artists').update(genre ? { genre, genre_checked_at: new Date().toISOString() } : { genre_checked_at: new Date().toISOString() }).eq('id', id).eq('genre_locked', false))
     },
     async insertListens(uid, plays) {
       if (!plays.length) return 0

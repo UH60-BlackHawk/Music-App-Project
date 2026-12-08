@@ -160,6 +160,14 @@ await test('suggest: runs again straight away while some of the student\'s artis
   assert.equal((await sql(`select genre from artists where id = 'ar-sp-ofen'`))[0].genre, 'electronic')
   assert.deepEqual(await musicAction({ action: 'suggest' }, { uid: other, db, facts }), { skipped: true }, 'and once everything has a genre, it waits again')
 })
+await test('genres: an artist an admin locked is never looked up or changed', async () => {
+  await sql(`update artists set genre = 'blues', genre_locked = true, genre_checked_at = null where id = 'ar-sp-sin'`)
+  await musicAction({ action: 'suggest', force: true }, { uid: other, db, facts })
+  assert.equal((await sql(`select genre from artists where id = 'ar-sp-sin'`))[0].genre, 'blues')
+  await db.setArtistGenre('ar-sp-sin', 'jazz')
+  assert.equal((await sql(`select genre from artists where id = 'ar-sp-sin'`))[0].genre, 'blues', 'even a direct lookup result leaves it alone')
+  await sql(`update artists set genre = 'trad-pop', genre_locked = false where id = 'ar-sp-sin'`)
+})
 await test('suggest: a student who clears "keep out of my picks" gets lo-fi suggestions too', async () => {
   await sql(`update profiles set quiet_genres = '{}' where id = $1`, [other])
   await musicAction({ action: 'suggest', force: true }, { uid: other, db, facts })

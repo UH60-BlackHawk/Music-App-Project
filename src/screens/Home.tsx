@@ -89,7 +89,7 @@ export default function Home() {
   const s = useStore()
   const items = useMemo(() => feed(s), [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users])
   const mine = useMemo(() => inbox(s), [s.recs, s.blocks])
-  const fy = useMemo(() => forYou(s, 8), [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users, s.suggestions, s.catalogExtra])
+  const fy = useMemo(() => forYou(s, 8), [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users, s.suggestions, s.catalogExtra, s.genreOverrides])
   const unread = useMemo(() => unreadCount(s), [s.recs, s.blocks])
   const me = s.users.me
   const syncError = useLive((l) => l.error)

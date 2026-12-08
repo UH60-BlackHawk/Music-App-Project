@@ -12,7 +12,7 @@
  */
 import { create } from 'zustand'
 import type { Album, Artist, Comment, Data, DailyConfig, HallEntry, ID, Listen, Nma, NmaCategory, NmaPhase, Nomination, Pick, PredEvent, Proposal, Rating, Rec, Report, Track, User, Vote } from '../types'
-import { albums as staticAlbums, builtIn, registerCatalog, tracks as staticTracks } from '../data/catalog'
+import { albums as staticAlbums, artists as catalogArtists, builtIn, registerCatalog, tracks as staticTracks } from '../data/catalog'
 import { useStore } from '../store'
 import { LIVE, liveHooks } from './mode'
 import { remote, type AuthUser } from './remote'
@@ -57,6 +57,8 @@ async function loadAll(): Promise<Partial<Data> & { profileNamed: boolean }> {
     tracks: tracks.filter((t) => !builtIn.tracks.has(t.id as string)).map((t): Track => ({ id: t.id as string, title: t.title as string, artistId: t.artist_id as string, albumId: t.album_id as string, dur: t.duration_s as number, spotifyId: (t.spotify_id as string) ?? undefined })),
   }
   registerCatalog(extra)
+  // Built-in artists keep their ids, but their genre can be changed in the database (by an admin).
+  for (const a of artists) if (builtIn.artists.has(a.id as string) && a.genre) catalogArtists[a.id as string].genre = a.genre as string
   for (const t of tracks) if (t.spotify_id && builtIn.tracks.has(t.id as string)) staticTracks[t.id as string].spotifyId = t.spotify_id as string
 
   const [listens, ratings, sent, comments, reports, daily, seasons, events, predCats, picks, suggestions] = await Promise.all([
@@ -330,6 +332,14 @@ let lastFocus = 0
 export async function startLive() {
   if (!LIVE || !remote) return
   liveHooks.setPhase = async (phase) => { await flush(); await remote!.rpc('nma_set_phase', { p_season: seasonId, p_phase: phase }); await reload() }
+  liveHooks.setArtistGenre = async (artistId, genre) => {
+    await flush()
+    try {
+      const n = await remote!.update('artists', { id: artistId }, { genre, genre_locked: true, genre_checked_at: new Date().toISOString() })
+      if (!n) throw new Error('Only admins can change genres.')
+    } catch (e) { useLive.setState({ error: explain(e) }) }
+    await reload()
+  }
   liveHooks.resolveReport = async (id, removeIt) => { await flush(); await remote!.rpc('resolve_report', { p_report: id, p_remove: removeIt }); await reload() }
   liveHooks.signOut = async () => {
     await flush()

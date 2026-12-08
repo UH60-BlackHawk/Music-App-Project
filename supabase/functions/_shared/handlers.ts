@@ -32,7 +32,7 @@ export interface Db {
   artistsNeedingGenre(first: string[], limit: number, onlyFirst?: boolean): Promise<{ id: string; name: string; title?: string }[]>
   /** Genre of each named artist already in the catalog (lower-case name -> genre). */
   genresByArtistName(names: string[]): Promise<Record<string, string>>
-  /** Record a looked-up genre (null: Last.fm had nothing useful; only mark it as checked). */
+  /** Record a looked-up genre (null: nothing useful found; only mark it as checked). Leaves admin-locked genres alone. */
   setArtistGenre(id: string, genre: string | null): Promise<void>
 }
 

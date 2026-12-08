@@ -60,12 +60,12 @@ export function pgDb(asUser) {
     },
     async artistsNeedingGenre(first, limit, onlyFirst = false) {
       const r = await q(`select a.id, a.name, (select t.title from tracks t where t.artist_id = a.id order by t.title limit 1) title
-        from artists a where a.genre_checked_at is null ${onlyFirst ? 'and a.id = any($1)' : ''}
+        from artists a where a.genre_checked_at is null and not a.genre_locked ${onlyFirst ? 'and a.id = any($1)' : ''}
         order by array_position($1::text[], a.id) nulls last, a.id limit $2`, [first, limit])
       return r.rows.map((x) => ({ id: x.id, name: x.name, title: x.title ?? undefined }))
     },
     async setArtistGenre(id, genre) {
-      await q('update artists set genre = coalesce($2, genre), genre_checked_at = now() where id = $1', [id, genre])
+      await q('update artists set genre = coalesce($2, genre), genre_checked_at = now() where id = $1 and not genre_locked', [id, genre])
     },
   }
 }

@@ -81,6 +81,8 @@ export interface SuggestionSeed { trackId: ID; seed: string; score: number }
 
 export interface Data {
   seededAt: number
+  /** Sample mode only: genres an admin set by hand (live mode saves them on the artist in the database). */
+  genreOverrides?: Record<ID, string>
   /** Live mode only: For You candidates from the server (similar artists' songs). Ranked in src/lib/recs.ts. */
   suggestions?: SuggestionSeed[]
   /** Real songs imported from Spotify, re-registered into the catalog on load. */

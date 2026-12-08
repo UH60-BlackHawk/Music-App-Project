@@ -18,7 +18,7 @@ export default function Discover() {
   const s = useStore()
   const [q, setQ] = useState('')
   const nav = useNavigate()
-  const deps = [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users, s.suggestions, s.catalogExtra]
+  const deps = [s.listens, s.ratings, s.recs, s.follows, s.blocks, s.users, s.suggestions, s.catalogExtra, s.genreOverrides]
   const [genre, setGenre] = useState<GenreFilter>('all')
   const fy = useMemo(() => forYou(s, 10, genre), [...deps, genre])
   const into = useMemo(() => friendsInto(s, 8, genre), [...deps, genre])

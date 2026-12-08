@@ -268,6 +268,14 @@ await test('quiet genres: Lo-fi & Chill by default, and each student can change 
   assert.equal(n, 0, 'cannot change someone else\'s')
 })
 
+await test('genres: an admin can set and lock an artist\'s genre; a student cannot', async () => {
+  const n = await as(admin, (q) => q(`update public.artists set genre = 'jazz', genre_locked = true where id = 'ar-kendrick-lamar'`).then((r) => r.rowCount))
+  assert.equal(n, 1)
+  const m = await as(maya, (q) => q(`update public.artists set genre_locked = false where id = 'ar-kendrick-lamar'`).then((r) => r.rowCount).catch(() => 0))
+  assert.equal(m, 0)
+  await db.query(`update public.artists set genre = 'hip-hop', genre_locked = false where id = 'ar-kendrick-lamar'`)
+})
+
 console.log(results.join('\n'))
 console.log(`\n${passed}/${results.length} passed`)
 await db.end()

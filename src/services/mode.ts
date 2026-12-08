@@ -11,4 +11,5 @@ export const liveHooks: {
   setPhase?: (phase: 'nominations' | 'voting' | 'reveal') => Promise<void>
   resolveReport?: (id: string, remove: boolean) => Promise<void>
   signOut?: () => Promise<void>
+  setArtistGenre?: (artistId: string, genre: string) => Promise<void>
 } = {}
