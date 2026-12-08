@@ -58,9 +58,11 @@ export function pgDb(asUser) {
       for (const s of rows) await q('insert into suggestions (user_id, track_id, seed, score) values ($1,$2,$3,$4) on conflict do nothing', [uid, s.trackId, s.seed, s.score])
       await q('update profiles set suggested_at = $2 where id = $1', [uid, new Date(at)])
     },
-    async artistsNeedingGenre(first, limit) {
-      const r = await q('select id, name from artists where genre_checked_at is null order by (id = any($1)) desc, id limit $2', [first, limit])
-      return r.rows
+    async artistsNeedingGenre(first, limit, onlyFirst = false) {
+      const r = await q(`select a.id, a.name, (select t.title from tracks t where t.artist_id = a.id order by t.title limit 1) title
+        from artists a where a.genre_checked_at is null ${onlyFirst ? 'and a.id = any($1)' : ''}
+        order by array_position($1::text[], a.id) nulls last, a.id limit $2`, [first, limit])
+      return r.rows.map((x) => ({ id: x.id, name: x.name, title: x.title ?? undefined }))
     },
     async setArtistGenre(id, genre) {
       await q('update artists set genre = coalesce($2, genre), genre_checked_at = now() where id = $1', [id, genre])

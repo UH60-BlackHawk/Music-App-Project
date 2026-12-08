@@ -12,8 +12,13 @@ const DEEZER_GENRES: Record<string, string | null> = {
   'brazilian music': 'latin', 'k-pop': 'k-pop', 'films/games': null, 'kids': null, 'christian': null, 'french chanson': null,
   'african music': null, 'arabic music': null, 'asian music': null, 'indian music': null,
 }
-/** Words in an artist's name or album titles that mark background listening (sleep, study, lo-fi). */
-export const BACKGROUND_WORDS = /\b(sleep|sleeping|lo-?fi|study|studying|relax|relaxing|calm|meditation|ambient|white noise|rain sounds|chillhop|lullab)/i
+/** Words in an artist's name, album titles or song titles that mark background listening (sleep, study, lo-fi). */
+export const BACKGROUND_WORDS = /\b(sleep|sleeping|lo-?fi|study|studying|relax|relaxing|calm|meditation|ambient|white noise|rain sounds|chillhop|lullab|slowed|reverb)/i
+/**
+ * Deezer files small ambient / sleep / bedroom-electronic producers under "Electro". Real dance and electronic
+ * acts have far more Deezer fans, so an "Electro" artist with fewer than this is treated as background music.
+ */
+export const SMALL_ELECTRO_FANS = 30000
 
 export function deezerGenre(names: string[]): string | null {
   for (const n of names) {
@@ -25,21 +30,13 @@ export function deezerGenre(names: string[]): string | null {
   return null
 }
 
-export function createMusicFacts(opts: { deezer: Deezer; musicbrainz: MusicBrainz; mbSpacingMs?: number }) {
+export function createMusicFacts(opts: { deezer: Deezer; musicbrainz: MusicBrainz }) {
   const { deezer, musicbrainz } = opts
-  const spacing = opts.mbSpacingMs ?? 1100
   const ids = new Map<string, DzArtist | null>()
-  const find = async (name: string) => {
+  const find = async (name: string, title?: string) => {
     const k = name.toLowerCase()
-    if (!ids.has(k)) ids.set(k, await deezer.findArtist(name).catch(() => null))
+    if (!ids.has(k)) ids.set(k, await (title ? deezer.findArtistBySong(name, title).then((a) => a ?? deezer.findArtist(name)) : deezer.findArtist(name)).catch(() => null))
     return ids.get(k)!
-  }
-  // MusicBrainz asks for about one request per second: queue them.
-  let mbQueue: Promise<unknown> = Promise.resolve()
-  const mbTags = (name: string) => {
-    const run = mbQueue.then(() => musicbrainz.artistTags(name).catch(() => []))
-    mbQueue = run.then(() => new Promise((r) => setTimeout(r, spacing)))
-    return run as Promise<{ name: string; count: number }[]>
   }
   return {
     /** Artists similar to this one, most similar first, with a 0..1 match (Deezer gives an order, not a score). */
@@ -47,7 +44,7 @@ export function createMusicFacts(opts: { deezer: Deezer; musicbrainz: MusicBrain
       const a = await find(name)
       if (!a) return []
       const list = await deezer.related(a.id, limit).catch(() => [])
-      for (const r of list) ids.set(r.name.toLowerCase(), r)
+      for (const r of list) if (!ids.has(r.name.toLowerCase())) ids.set(r.name.toLowerCase(), r)
       return list.map((r, i) => ({ name: r.name, match: Math.round((1 - (0.7 * i) / Math.max(1, list.length)) * 100) / 100 }))
     },
     /** An artist's best-known songs, most popular first. */
@@ -55,18 +52,24 @@ export function createMusicFacts(opts: { deezer: Deezer; musicbrainz: MusicBrain
       const a = await find(name)
       return a ? (await deezer.top(a.id, limit).catch(() => [])).map((t) => ({ title: t.title, artist: t.artist || a.name })) : []
     },
-    /** Aux genre for an artist, or null if no source says anything useful. `useMusicBrainz` is the slow, precise path. */
-    async genre(name: string, useMusicBrainz = true): Promise<string | null> {
-      if (BACKGROUND_WORDS.test(name)) return 'chill'
-      if (useMusicBrainz) {
-        const g = mapTags(await mbTags(name), 1)
-        if (g) return g
+    /**
+     * Aux genre for an artist, or null if no source says anything useful. `title` (a song by them) pins down
+     * which artist is meant when several share the name. `precise` also asks MusicBrainz (slow: ~2 s each).
+     */
+    async genre(name: string, o: { title?: string; precise?: boolean } = {}): Promise<string | null> {
+      if (BACKGROUND_WORDS.test(name) || (o.title && BACKGROUND_WORDS.test(o.title))) return 'chill'
+      const a = await find(name, o.title)
+      const dz = a ? await deezer.albumGenres(a.id).catch(() => ({ genres: [] as string[], titles: [] as string[] })) : null
+      if (dz?.titles.some((t) => BACKGROUND_WORDS.test(t))) return 'chill'
+      const dzGenre = dz ? deezerGenre(dz.genres) : null
+      const smallElectro = dzGenre === 'electronic' && a?.fans !== undefined && a.fans < SMALL_ELECTRO_FANS
+      if (o.precise) {
+        const g = mapTags(await musicbrainz.artistTags(name, o.title).catch(() => []), 1)
+        // MusicBrainz's tags are the most precise, except that it can't tell a tiny bedroom producer from a
+        // well-known act of the same name as reliably as Deezer's fan count does.
+        if (g && !(smallElectro && g !== 'chill')) return g
       }
-      const a = await find(name)
-      if (!a) return null
-      const { genres, titles } = await deezer.albumGenres(a.id).catch(() => ({ genres: [] as string[], titles: [] as string[] }))
-      if (titles.some((t) => BACKGROUND_WORDS.test(t))) return 'chill'
-      return deezerGenre(genres)
+      return smallElectro ? 'chill' : dzGenre
     },
   }
 }

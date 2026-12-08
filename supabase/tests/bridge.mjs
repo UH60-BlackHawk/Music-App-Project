@@ -140,7 +140,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const signedIn = (uid) => { if (!uid) throw new Error('Sign in first.'); return uid }
     functions.spotify = ({ uid, body, asUser }) => { signedIn(uid); return spotifyAction(body, { db: pgDb(asUser), spotify }) }
     functions.lastfm = ({ uid, body, asUser }) => lastfmAction(body, { uid: signedIn(uid), db: pgDb(asUser), lastfm, spotify })
-    const facts = createMusicFacts({ deezer: createDeezer({ fetch: fakeFetch() }), musicbrainz: createMusicBrainz({ fetch: fakeFetch() }), mbSpacingMs: 0 })
+    const facts = createMusicFacts({ deezer: createDeezer({ fetch: fakeFetch(), spacingMs: 0 }), musicbrainz: createMusicBrainz({ fetch: fakeFetch(), spacingMs: 0 }) })
     functions.music = ({ uid, body, asUser }) => musicAction(body, { uid: signedIn(uid), db: pgDb(asUser), facts })
   }
   server.listen(port, '127.0.0.1', () => console.log(`bridge on http://127.0.0.1:${port}`))

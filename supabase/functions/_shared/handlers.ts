@@ -25,8 +25,11 @@ export interface Db {
   suggestProfile(uid: string): Promise<{ suggestedAt: number | null; quietGenres: string[] }>
   /** Replace this student's suggestions and stamp the time. */
   saveSuggestions(uid: string, rows: { trackId: string; seed: string; score: number }[], at: number): Promise<void>
-  /** Artists whose genre hasn't been looked up yet: `first` ids before any others. */
-  artistsNeedingGenre(first: string[], limit: number): Promise<{ id: string; name: string }[]>
+  /**
+   * Artists whose genre hasn't been looked up yet, with one of their song titles (to tell apart artists who
+   * share a name): `first` ids before any others, or only those with `onlyFirst`.
+   */
+  artistsNeedingGenre(first: string[], limit: number, onlyFirst?: boolean): Promise<{ id: string; name: string; title?: string }[]>
   /** Genre of each named artist already in the catalog (lower-case name -> genre). */
   genresByArtistName(names: string[]): Promise<Record<string, string>>
   /** Record a looked-up genre (null: Last.fm had nothing useful; only mark it as checked). */
@@ -172,8 +175,12 @@ async function syncLastfm(ctx: { uid: string; db: Db; lastfm: Lastfm; spotify: S
 const SUGGEST_EVERY_MS = 6 * 3600e3
 const HALF_LIFE_MS = 30 * 864e5
 const SEEDS = 6, SIMILAR_PER_SEED = 10, CANDIDATE_ARTISTS = 15, SONGS_PER_ARTIST = 2, MORE_FROM_SEEDS = 3
-/** Genre lookups per run. MusicBrainz allows about one a second, so the precise path is capped lower. */
-const GENRE_LOOKUPS = 25, PRECISE_LOOKUPS = 12
+/**
+ * Genre lookups per run: the student's own artists (until all are done; runs continue on every app start until
+ * then), and others'. MusicBrainz allows about one request a second (two per artist), so it's used for the
+ * student's most-played ones only.
+ */
+const MY_GENRE_LOOKUPS = 40, OTHER_GENRE_LOOKUPS = 10, PRECISE_LOOKUPS = 15
 
 /** Run `fn` over `items`, a few at a time. */
 async function inBatches<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -183,10 +190,10 @@ async function inBatches<T, R>(items: T[], size: number, fn: (x: T) => Promise<R
 }
 
 /** Look up genres for artists Aux has no checked genre for yet (`first` ids first). Returns how many got one. */
-async function tagGenres(db: Db, facts: MusicFacts, first: string[], limit: number) {
-  const todo = await db.artistsNeedingGenre(first, limit)
+async function tagGenres(db: Db, facts: MusicFacts, first: string[], limit: number, onlyFirst = false) {
+  const todo = await db.artistsNeedingGenre(first, limit, onlyFirst)
   const tagged = await inBatches(todo, 4, async (a) => {
-    const genre = await facts.genre(a.name, todo.indexOf(a) < PRECISE_LOOKUPS).catch(() => null)
+    const genre = await facts.genre(a.name, { title: a.title, precise: todo.indexOf(a) < PRECISE_LOOKUPS }).catch(() => null)
     await db.setArtistGenre(a.id, genre)
     return genre ? 1 : 0
   })
@@ -202,12 +209,18 @@ export async function musicAction(body: Record<string, unknown>, ctx: { uid: str
 async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: boolean) {
   const { uid, db, facts } = ctx
   const prof = await db.suggestProfile(uid)
-  if (!force && prof.suggestedAt && Date.now() - prof.suggestedAt < SUGGEST_EVERY_MS) return { skipped: true }
+  let history = await db.listenHistory(uid)
+  // Most-played artists first, so the ones that shape taste get the precise lookup.
+  const plays = new Map<string, number>()
+  for (const h of history) plays.set(h.artistId, (plays.get(h.artistId) ?? 0) + 1)
+  const mine = [...plays.keys()].sort((a, b) => plays.get(b)! - plays.get(a)!)
+  // Runs every few hours, or sooner while some of this student's artists still have no genre.
+  const unfinished = (await db.artistsNeedingGenre(mine, 1, true)).length > 0
+  if (!force && !unfinished && prof.suggestedAt && Date.now() - prof.suggestedAt < SUGGEST_EVERY_MS) return { skipped: true }
   const quiet = new Set(prof.quietGenres)
 
   // Genres first: this student's own artists, so background listening (quiet genres) can be told apart.
-  let history = await db.listenHistory(uid)
-  let tagged = await tagGenres(db, facts, [...new Set(history.map((h) => h.artistId))], GENRE_LOOKUPS)
+  let tagged = await tagGenres(db, facts, mine, MY_GENRE_LOOKUPS, true)
   if (tagged) history = await db.listenHistory(uid)
   // Everything played counts as heard; only non-background plays shape taste.
   const heard = new Set(history.map((h) => cleanTitle(h.title) + '|' + h.artist.toLowerCase()))
@@ -246,7 +259,7 @@ async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: b
   const knownGenre = await db.genresByArtistName(picks.map((a) => a.name))
   const songs: { title: string; artist: string; score: number; seed: string; genre: string | null }[] = []
   await inBatches([...picks, ...more], 4, async (a) => {
-    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name, false).catch(() => null) : null)
+    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name).catch(() => null) : null)
     if (genre && quiet.has(genre)) return
     const tops = await facts.topTracks(a.name, 6).catch(() => [])
     tops.filter((t) => !heard.has(cleanTitle(t.title) + '|' + t.artist.toLowerCase())).slice(0, SONGS_PER_ARTIST)
@@ -278,6 +291,6 @@ async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: b
   await db.saveSuggestions(uid, rows, Date.now())
 
   // Then genres for the new artists, and anyone else's still waiting.
-  tagged += await tagGenres(db, facts, [...newArtists.values()], GENRE_LOOKUPS)
+  tagged += await tagGenres(db, facts, [...newArtists.values()], OTHER_GENRE_LOOKUPS)
   return { suggested: rows.length, tagged }
 }

@@ -51,16 +51,26 @@ export const LF_TAGS = {
   'laufey': [['female vocalists', 100], ['jazz', 90]],
 }
 
-// Deezer and MusicBrainz stand-ins (public data, no keys), built from the same artists.
-const DZ_IDS = {}
-const dzId = (name) => (DZ_IDS[name.toLowerCase()] ??= 1000 + Object.keys(DZ_IDS).length)
-const dzName = (id) => Object.entries(DZ_IDS).find(([, v]) => v === id)?.[0]
-const proper = (lower) => [...Object.keys(LF_TOP), ...Object.keys(LF_SIMILAR)].includes(lower) ? lower.replace(/\b\w/g, (c) => c.toUpperCase()) : lower
+// Deezer and MusicBrainz stand-ins (public data, no keys), built from the same artists. Two artists share the
+// name "nightfall": a well-known metal band, and the sleep-music producer a student plays ("Fading Light").
+const DZ_ARTISTS = {}
+const dzArtist = (key) => (DZ_ARTISTS[key] ??= { id: 1000 + Object.keys(DZ_ARTISTS).length, key })
+const dzByKey = (id) => Object.values(DZ_ARTISTS).find((a) => a.id === id)?.key
+const proper = (lower) => lower.replace(/ #.*$/, '').replace(/\b\w/g, (c) => c.toUpperCase())
 // Deezer files albums under broad genres; MusicBrainz has community tags. Sleep music: no MusicBrainz entry,
-// Deezer says "Electro", but its album titles give it away.
-export const DZ_GENRES = { 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'], 'soothing spore': ['Electro'], 'sleepy fish': ['Electro'], 'lofi girl': ['Rap/Hip Hop'] }
-export const DZ_ALBUMS = { 'soothing spore': ['Deep Sleep Music for Babies', 'Rest'], 'sleepy fish': ['My Room Becomes the Sea'] }
-export const MB_TAGS = { 'frank sinatra': [['jazz', 12], ['vocal jazz', 9], ['traditional pop', 7]], 'dean martin': [['vocal jazz', 4], ['traditional pop', 3]], 'sleepy fish': [['lo-fi', 3], ['chillhop', 2]], 'clairo': [['bedroom pop', 6], ['indie pop', 4]] }
+// Deezer says "Electro" (few fans), or its album titles give it away.
+export const DZ_GENRES = { 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Pop', 'Jazz', 'Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'],
+  'soothing spore': ['Electro'], 'sleepy fish': ['Electro'], 'lofi girl': ['Rap/Hip Hop'], 'inertia.': ['Electro'], 'nightfall #metal': ['Metal'], 'nightfall #sleep': ['Electro'], 'ofenbach': ['Dance'] }
+export const DZ_FANS = { 'frank sinatra': 3000000, 'dean martin': 900000, 'bing crosby': 400000, 'clairo': 800000, 'laufey': 600000, 'soothing spore': 900, 'sleepy fish': 60000,
+  'lofi girl': 200000, 'inertia.': 2500, 'nightfall #metal': 45000, 'nightfall #sleep': 400, 'ofenbach': 700000 }
+export const DZ_ALBUMS = { 'soothing spore': ['Deep Sleep Music for Babies', 'Rest'], 'sleepy fish': ['My Room Becomes the Sea'], 'bing crosby': ['White Christmas', 'Swinging on a Star', 'Pennies'] }
+// Which artist recorded a song (for "find the artist through a song they played").
+const DZ_SONGS = { 'fading light': 'nightfall #sleep', 'athens': 'nightfall #metal' }
+export const MB_TAGS = { 'frank sinatra': [['jazz', 12], ['vocal jazz', 9], ['traditional pop', 7]], 'dean martin': [['vocal jazz', 4], ['traditional pop', 3]], 'sleepy fish': [['lo-fi', 3], ['chillhop', 2]],
+  'clairo': [['bedroom pop', 6], ['indie pop', 4]], 'nightfall #metal': [['symphonic black metal', 8], ['gothic metal', 5]], 'bing crosby': [['crooner', 5], ['vocal jazz', 4]] }
+const mbId = (k) => 'mb-' + k.replace(/[^a-z0-9]/g, '_')
+const mbKey = (id) => [...Object.keys(MB_TAGS), ...Object.values(DZ_SONGS)].find((k) => mbId(k) === id)
+const knownArtist = (k) => !!(LF_TOP[k] || LF_SIMILAR[k] || DZ_GENRES[k])
 
 export function fakeFetch(calls = []) {
   return async (url, init = {}) => {
@@ -125,26 +135,46 @@ export function fakeFetch(calls = []) {
     if (u.host === 'api.deezer.com') {
       const path = u.pathname
       calls.push('deezer:' + path.replace(/\d+/g, ':id'))
-      const known = (n) => LF_TOP[n] || LF_SIMILAR[n] || DZ_GENRES[n]
+      const full = (k) => ({ id: dzArtist(k).id, name: proper(k), nb_fan: DZ_FANS[k] ?? 50000 })
       if (path === '/search/artist') {
         const q = u.searchParams.get('q').toLowerCase()
-        return json({ data: known(q) ? [{ id: dzId(q), name: proper(q) }] : [] })
+        // A plain name search finds the better-known artist when names clash.
+        const k = knownArtist(q) ? q : knownArtist(q + ' #metal') ? q + ' #metal' : null
+        return json({ data: k ? [full(k)] : [] })
+      }
+      if (path === '/search') {
+        const q = u.searchParams.get('q')
+        const name = (q.match(/artist:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        const title = (q.match(/track:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        const k = DZ_SONGS[title] ?? (knownArtist(name) && (LF_TOP[name] ?? []).some((t) => t.toLowerCase() === title) ? name : null)
+        return json({ data: k ? [{ id: 1, title, artist: { id: dzArtist(k).id, name: proper(k) } }] : [] })
       }
       const m = path.match(/^\/(artist|album)\/(\d+)(?:\/(\w+))?$/)
-      if (m?.[1] === 'album') return json({ genres: { data: (DZ_GENRES[dzName(Math.floor(Number(m[2]) / 10))] ?? []).map((g) => ({ name: g })) } })
-      const name = m && dzName(Number(m[2]))
-      if (!m || !name) return json({ error: { type: 'DataException', message: 'no data', code: 800 } })
+      if (m?.[1] === 'album') return json({ genres: { data: [(DZ_GENRES[dzByKey(Math.floor(Number(m[2]) / 10))] ?? [])[Number(m[2]) % 10]].filter(Boolean).map((g) => ({ name: g })) } })
+      const key = m && dzByKey(Number(m[2]))
+      if (!m || !key) return json({ error: { type: 'DataException', message: 'no data', code: 800 } })
       const limit = Number(u.searchParams.get('limit') ?? 25)
-      if (m[3] === 'related') return json({ data: (LF_SIMILAR[name] ?? []).slice(0, limit).map(([n]) => ({ id: dzId(n), name: n })) })
-      if (m[3] === 'top') return json({ data: (LF_TOP[name] ?? []).slice(0, limit).map((t, i) => ({ id: i + 1, title: t, duration: 180 + i, artist: { id: m[2], name: proper(name) }, album: { title: t } })) })
-      if (m[3] === 'albums') return json({ data: (DZ_ALBUMS[name] ?? [name + ' album']).map((t, i) => ({ id: Number(m[2]) * 10 + i, title: t })) })
+      if (!m[3]) return json(full(key))
+      if (m[3] === 'related') return json({ data: (LF_SIMILAR[key] ?? []).slice(0, limit).map(([n]) => full(n.toLowerCase())) })
+      if (m[3] === 'top') return json({ data: (LF_TOP[key] ?? []).slice(0, limit).map((t, i) => ({ id: i + 1, title: t, duration: 180 + i, artist: { id: m[2], name: proper(key) }, album: { title: t } })) })
+      if (m[3] === 'albums') return json({ data: (DZ_ALBUMS[key] ?? (DZ_GENRES[key] ?? ['x']).map((_, i) => proper(key) + ' album ' + i)).map((t, i) => ({ id: Number(m[2]) * 10 + i, title: t })) })
     }
     if (u.host === 'musicbrainz.org') {
       calls.push('musicbrainz')
       if (!/Aux/.test(init.headers?.['User-Agent'] ?? '')) return json({ error: 'missing user agent' }, 403)
-      const name = (u.searchParams.get('query').match(/artist:"(.*)"/) ?? [])[1]?.toLowerCase() ?? ''
-      const tags = MB_TAGS[name]
-      return json({ artists: tags ? [{ name: proper(name), score: 100, tags: tags.map(([t, c]) => ({ name: t, count: c })) }] : [] })
+      const query = u.searchParams.get('query') ?? ''
+      const asArtist = (k) => ({ id: mbId(k), name: proper(k), score: 100, tags: (MB_TAGS[k] ?? []).map(([t, c]) => ({ name: t, count: c })) })
+      if (u.pathname.endsWith('/recording')) {
+        const title = (query.match(/recording:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        const name = (query.match(/artist:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        const k = DZ_SONGS[title] ?? (MB_TAGS[name] ? name : null)
+        return json({ recordings: k ? [{ title, 'artist-credit': [{ artist: { id: mbId(k), name: proper(k) } }] }] : [] })
+      }
+      const one = u.pathname.match(/\/artist\/(mb-.+)$/)
+      if (one) return json(asArtist(mbKey(one[1])))
+      const name = (query.match(/artist:"(.*)"/) ?? [])[1]?.toLowerCase() ?? ''
+      const k = MB_TAGS[name] ? name : MB_TAGS[name + ' #metal'] ? name + ' #metal' : null
+      return json({ artists: k ? [asArtist(k)] : [] })
     }
     return json({ error: 'unexpected request ' + url }, 500)
   }

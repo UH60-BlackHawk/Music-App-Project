@@ -7,7 +7,7 @@ export const cleanTitle = (s: string) =>
 
 const GENRE_RULES: [RegExp, string][] = [
   // Checked in this order for each tag, so more specific genres come first ("alternative r&b" is R&B,
-  // "indie folk" is Folk, "post-punk" is Alternative). Era tags like "oldies" or "60s" match nothing.
+  // "indie folk" is Folk, "post-punk" is Alternative, "symphonic metal" is Metal). Era tags like "oldies" or "60s" match nothing.
   [/hyperpop|digicore|glitchcore/, 'hyperpop'],
   [/lo-?fi|chillhop|chill|ambient|sleep|study|relax|meditation|downtempo|new age/, 'chill'],
   [/k-?pop|korean/, 'k-pop'],
@@ -18,10 +18,10 @@ const GENRE_RULES: [RegExp, string][] = [
   [/\bsoul\b|funk|motown|disco|doo-wop|gospel/, 'soul'],
   [/blues/, 'blues'],
   [/jazz|swing|big band|bebop|crooner|vocal standards|easy listening|lounge/, 'jazz'],
+  [/metal|deathcore/, 'metal'],
   [/classical|orchestra|opera|baroque|symphon|composer/, 'classical'],
   [/country|bluegrass|honky/, 'country'],
   [/folk|americana|singer-songwriter|acoustic/, 'folk'],
-  [/metal|deathcore/, 'metal'],
   [/post-punk|new wave|grunge|alternative|alt-rock/, 'alternative'],
   [/\bemo\b|punk|post-hardcore|screamo|hardcore/, 'emo'],
   [/electronic|electronica|\bedm\b|\bhouse\b|techno|trance|dubstep|drum and bass|trip-hop|\bidm\b/, 'electronic'],
