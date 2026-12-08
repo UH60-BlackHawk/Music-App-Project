@@ -257,10 +257,20 @@ async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: b
 
   // Each candidate artist's genre (catalog first, else the quick lookup). Quiet genres are dropped.
   const knownGenre = await db.genresByArtistName(picks.map((a) => a.name))
+  // Deezer and MusicBrainz file many older singers under the catch-all "pop". When that's all that's known
+  // about a similar artist, they take the genre of the student's artist they're similar to (Doris Day, similar
+  // to Frank Sinatra, is Traditional Pop like him). `inherited` records those so they're saved on the artist.
+  const seedGenre = new Map(taste.map((h) => [h.artist.toLowerCase(), h.genre]))
+  const inherited = new Map<string, string>() // artist name (lower) -> genre
   const songs: { title: string; artist: string; score: number; seed: string; genre: string | null }[] = []
   await inBatches([...picks, ...more], 4, async (a) => {
     // (candidate genres use MusicBrainz too: Deezer files crooners like Dean Martin under Pop)
-    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name, { precise: true }).catch(() => null) : null)
+    let genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name, { precise: true }).catch(() => null) : null)
+    const fromSeed = seedGenre.get(a.seed.toLowerCase())
+    if (picks.includes(a) && (!genre || genre === 'pop') && fromSeed && fromSeed !== 'pop' && !quiet.has(fromSeed)) {
+      genre = fromSeed
+      inherited.set(a.name.toLowerCase(), fromSeed)
+    }
     if (genre && quiet.has(genre)) return
     const tops = await facts.topTracks(a.name, 6).catch(() => [])
     // Deezer's top songs follow the season; prefer each artist's non-holiday songs (For You also caps holiday picks).
@@ -292,8 +302,12 @@ async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: b
   }
   await db.insertCatalog(bundle)
   await db.saveSuggestions(uid, rows, Date.now())
+  for (const [name, g] of inherited) {
+    const id = await db.artistIdByName(name)
+    if (id) await db.setArtistGenre(id, g) // marks it checked; never touches an admin-locked genre
+  }
 
-  // Then genres for the new artists, and anyone else's still waiting.
-  tagged += await tagGenres(db, facts, [...newArtists.values()], OTHER_GENRE_LOOKUPS)
+  // Then genres for the new artists (other than those just given their similar artist's genre), and anyone else's still waiting.
+  tagged += await tagGenres(db, facts, [...newArtists.entries()].filter(([n]) => !inherited.has(n)).map(([, id]) => id), OTHER_GENRE_LOOKUPS)
   return { suggested: rows.length, tagged }
 }

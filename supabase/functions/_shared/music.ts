@@ -43,12 +43,15 @@ export function mapGenre(genres: string[] = []): string {
  */
 export function mapTags(tags: { name: string; count?: number }[] = [], minCount = 5): string | null {
   // Each usable tag's genre (null for tags like "trumpet" or "60s"), in the artist's own order.
-  const genres = tags.filter((t) => t.count === undefined || t.count >= minCount).slice(0, 8)
-    .map((t) => GENRE_RULES.find(([re]) => re.test(t.name.toLowerCase()))?.[1] ?? null)
+  const usable = tags.filter((t) => t.count === undefined || t.count >= minCount).slice(0, 8)
+  const genres = usable.map((t) => GENRE_RULES.find(([re]) => re.test(t.name.toLowerCase()))?.[1] ?? null)
   const first = genres.find((g) => g) ?? null
-  // Crooners are tagged "jazz" and "traditional pop" alike (Frank Sinatra: jazz, vocal jazz, traditional pop);
-  // they belong in Traditional Pop when it's among their top three tags. Jazz musicians rarely carry that tag.
-  if (first === 'jazz' && genres.slice(0, 3).includes('trad-pop')) return 'trad-pop'
+  // Crooners carry broad tags ("pop", "jazz") above "traditional pop"; the more specific tag wins over those two
+  // when it's reasonably strong (at least 30% as used as the top tag). A jazz musician's stray "traditional pop"
+  // tag doesn't count (Louis Armstrong stays Jazz).
+  const top = usable[0]?.count
+  const strong = usable.some((t, i) => genres[i] === 'trad-pop' && (top === undefined || t.count === undefined || t.count >= 0.3 * top))
+  if ((first === 'jazz' || first === 'pop') && strong) return 'trad-pop'
   return first
 }
 

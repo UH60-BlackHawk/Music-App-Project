@@ -14,6 +14,8 @@ const DEEZER_GENRES: Record<string, string | null> = {
 }
 /** Words in an artist's name, album titles or song titles that mark background listening (sleep, study, lo-fi). */
 export const BACKGROUND_WORDS = /\b(sleep|sleeping|lo-?fi|study|studying|relax|relaxing|calm|meditation|ambient|white noise|rain sounds|chillhop|lullab|slowed|reverb)/i
+/** Song-title words that mark a lo-fi edit whoever the artist is. */
+export const EDIT_WORDS = /slowed|reverb|sped up|\blo-?fi\b/i
 /**
  * Deezer files small ambient / sleep / bedroom-electronic producers under "Electro". Real dance and electronic
  * acts have far more Deezer fans, so an "Electro" artist with fewer than this is treated as background music.
@@ -24,7 +26,7 @@ export const SMALL_ARTIST_FANS = 100000
 /** "Louis Armstrong & His Hot Seven" → "Louis Armstrong": bands named after their leader share the leader's genre. */
 export const leaderOf = (name: string) => name.replace(/\s+(?:&|and)\s+(?:his|her|their)\b.*$/i, '').trim()
 /** Christmas and other holiday songs (For You limits how many it shows; Deezer's December top songs are full of them). */
-export const HOLIDAY_WORDS = /christmas|xmas|holiday|santa|sleigh|jingle|let it snow|snowfall|snowman|winter wonderland|mistletoe|noel|navidad|reindeer|silent night|deck the|frosty|rudolph|auld lang syne|chestnuts|home for the holidays|mem'?ries/i
+export const HOLIDAY_WORDS = /christmas|xmas|holiday|santa|sleigh|jingle|let it snow|snowfall|snowman|winter wonderland|mistletoe|noel|navidad|reindeer|silent night|deck the|frosty|rudolph|auld lang syne|chestnut|mem'?ries|silver bells|marshmallow world|gingerbread|\bcarol|holly|nutcracker|cold outside|o holy night|hark the|joy to the world|drummer boy|wonderful time of the year|rockin' around|\bmerry\b|yule|new year/i
 
 export function deezerGenre(names: string[]): string | null {
   for (const n of names) {
@@ -55,8 +57,11 @@ export function createMusicFacts(opts: { deezer: Deezer; musicbrainz: MusicBrain
     if (leader !== name) return genre(leader, { precise: o.precise })
     if (BACKGROUND_WORDS.test(name)) return 'chill'
     const a = await find(name, o.title)
-    const small = !a || a.fans === undefined || a.fans < SMALL_ARTIST_FANS
-    if (small && o.title && BACKGROUND_WORDS.test(o.title)) return 'chill'
+    // Only an artist Deezer knows and who is small: if Deezer doesn't know them, a title word proves nothing
+    // (Bing Crosby wasn't found through his "Irish Lullaby" and was filed as sleep music).
+    const small = !!a && a.fans !== undefined && a.fans < SMALL_ARTIST_FANS
+    // Edits like "slowed + reverb" are background music whoever made them; other words need a small artist.
+    if (o.title && (EDIT_WORDS.test(o.title) || (small && BACKGROUND_WORDS.test(o.title)))) return 'chill'
     const dz = a ? await deezer.albumGenres(a.id).catch(() => ({ genres: [] as string[], titles: [] as string[] })) : null
     if (small && dz?.titles.some((t) => BACKGROUND_WORDS.test(t))) return 'chill'
     const dzGenre = dz ? deezerGenre(dz.genres) : null

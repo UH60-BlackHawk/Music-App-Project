@@ -13,7 +13,7 @@ const PER_ARTIST = 2
 /** At most this many holiday songs (the owner's choice: Deezer's December top songs are mostly Christmas songs). */
 const MAX_HOLIDAY = 2
 /** Christmas and other holiday song titles. Same list as HOLIDAY_WORDS in supabase/functions/_shared/facts.ts. */
-const HOLIDAY_WORDS = /christmas|xmas|holiday|santa|sleigh|jingle|let it snow|snowfall|snowman|winter wonderland|mistletoe|noel|navidad|reindeer|silent night|deck the|frosty|rudolph|auld lang syne|chestnuts|home for the holidays|mem'?ries/i
+const HOLIDAY_WORDS = /christmas|xmas|holiday|santa|sleigh|jingle|let it snow|snowfall|snowman|winter wonderland|mistletoe|noel|navidad|reindeer|silent night|deck the|frosty|rudolph|auld lang syne|chestnut|mem'?ries|silver bells|marshmallow world|gingerbread|\bcarol|holly|nutcracker|cold outside|o holy night|hark the|joy to the world|drummer boy|wonderful time of the year|rockin' around|\bmerry\b|yule|new year/i
 
 /**
  * "For You": songs you haven't heard, ranked by Aux's own algorithm. Never uses Spotify's recommendations.

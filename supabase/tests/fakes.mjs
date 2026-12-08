@@ -26,7 +26,7 @@ export const SCROBBLES = (now) => [
 
 // Last.fm's public music facts (artist.getsimilar / gettoptracks / gettoptags), keyed by lower-case artist.
 export const LF_SIMILAR = {
-  'frank sinatra': [['Dean Martin', 0.92], ['Bing Crosby', 0.71], ['Lofi Girl', 0.4], ['Clairo', 0.05]],
+  'frank sinatra': [['Dean Martin', 0.92], ['Bing Crosby', 0.71], ['Peggy Lee', 0.6], ['Lofi Girl', 0.4], ['Clairo', 0.05]],
   'soothing spore': [['Sleepy Fish', 0.95]],
   'laufey': [['Clairo', 0.6], ['Frank Sinatra', 0.3]],
 }
@@ -36,6 +36,7 @@ export const LF_TOP = {
   'bing crosby': ['Swinging on a Star', 'Pennies from Heaven'],
   'clairo': ['Juna', 'Sofia', 'Bags'],
   'laufey': ['From The Start', 'Valentine'],
+  'peggy lee': ['Fever', 'Silver Bells'],
   'lofi girl': ['Snowman'],
   'soothing spore': ['Deep Rest'],
   'sleepy fish': ['Drift'],
@@ -59,7 +60,7 @@ const dzByKey = (id) => Object.values(DZ_ARTISTS).find((a) => a.id === id)?.key
 const proper = (lower) => lower.replace(/ #.*$/, '').replace(/\b\w/g, (c) => c.toUpperCase())
 // Deezer files albums under broad genres; MusicBrainz has community tags. Sleep music: no MusicBrainz entry,
 // Deezer says "Electro" (few fans), or its album titles give it away.
-export const DZ_GENRES = { 'louis armstrong': ['Jazz'], 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Pop', 'Jazz', 'Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'],
+export const DZ_GENRES = { 'peggy lee': ['Pop'], 'louis armstrong': ['Jazz'], 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Pop', 'Jazz', 'Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'],
   'soothing spore': ['Electro'], 'sleepy fish': ['Electro'], 'lofi girl': ['Rap/Hip Hop'], 'inertia.': ['Electro'], 'nightfall #metal': ['Metal'], 'nightfall #sleep': ['Electro'], 'ofenbach': ['Dance'] }
 export const DZ_FANS = { 'frank sinatra': 3000000, 'dean martin': 900000, 'bing crosby': 400000, 'clairo': 800000, 'laufey': 600000, 'soothing spore': 900, 'sleepy fish': 60000,
   'lofi girl': 200000, 'inertia.': 2500, 'nightfall #metal': 45000, 'nightfall #sleep': 400, 'ofenbach': 700000 }

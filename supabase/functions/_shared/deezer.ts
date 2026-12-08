@@ -38,7 +38,10 @@ export function createDeezer(opts: { fetch?: Fetch; apiBase?: string; spacingMs?
     },
     /** The artist who recorded this song: tells apart artists who share a name. */
     async findArtistBySong(name: string, title: string): Promise<DzArtist | null> {
-      const by = (j: any) => (j?.data ?? []).find((t: any) => norm(t.artist?.name ?? '') === norm(name))
+      // The match must be this song (same start of title) by an artist of this name: an artist name alone can
+      // belong to someone else ("nightfall" the sleep producer vs Nightfall the metal band).
+      const want = norm(title.replace(/\s*[([].*$/, ''))
+      const by = (j: any) => (j?.data ?? []).find((t: any) => norm(t.artist?.name ?? '') === norm(name) && norm(String(t.title ?? '')).startsWith(want))
       // Exact fields first, then a looser free-text search (titles differ slightly between services).
       let hit = by(await get(`/search?q=${encodeURIComponent(`artist:"${name}" track:"${title}"`)}&limit=5`))
       if (!hit) hit = by(await get(`/search?q=${encodeURIComponent(`${name} ${title.replace(/\s*[([].*$/, '')}`)}&limit=10`))
