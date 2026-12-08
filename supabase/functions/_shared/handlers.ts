@@ -3,7 +3,7 @@
 import { cleanTitle, emptyBundle, shortHash, type CatalogBundle, type CatalogTrack } from './music.ts'
 import { spotifyIdFromLink, type Spotify, type SpTrack } from './spotify.ts'
 import type { Lastfm } from './lastfm.ts'
-import type { MusicFacts } from './facts.ts'
+import { HOLIDAY_WORDS, type MusicFacts } from './facts.ts'
 
 /** The database operations the functions need. Runs with server rights (security rules bypassed), so each use is deliberate. */
 export interface Db {
@@ -259,10 +259,13 @@ async function suggest(ctx: { uid: string; db: Db; facts: MusicFacts }, force: b
   const knownGenre = await db.genresByArtistName(picks.map((a) => a.name))
   const songs: { title: string; artist: string; score: number; seed: string; genre: string | null }[] = []
   await inBatches([...picks, ...more], 4, async (a) => {
-    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name).catch(() => null) : null)
+    // (candidate genres use MusicBrainz too: Deezer files crooners like Dean Martin under Pop)
+    const genre = knownGenre[a.name.toLowerCase()] ?? (picks.includes(a) ? await facts.genre(a.name, { precise: true }).catch(() => null) : null)
     if (genre && quiet.has(genre)) return
     const tops = await facts.topTracks(a.name, 6).catch(() => [])
-    tops.filter((t) => !heard.has(cleanTitle(t.title) + '|' + t.artist.toLowerCase())).slice(0, SONGS_PER_ARTIST)
+    // Deezer's top songs follow the season; prefer each artist's non-holiday songs (For You also caps holiday picks).
+    const fresh = tops.filter((t) => !heard.has(cleanTitle(t.title) + '|' + t.artist.toLowerCase()))
+    ;[...fresh.filter((t) => !HOLIDAY_WORDS.test(t.title)), ...fresh.filter((t) => HOLIDAY_WORDS.test(t.title))].slice(0, SONGS_PER_ARTIST)
       .forEach((t, i) => songs.push({ title: t.title, artist: t.artist, score: a.score * (i ? 0.85 : 1), seed: a.seed, genre }))
   })
 

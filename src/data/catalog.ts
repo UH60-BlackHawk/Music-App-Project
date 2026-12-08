@@ -57,7 +57,7 @@ for (const [artist, genre, album, year, ts] of RAW) {
 /** Genres in display order. Every artist has exactly one; songs and albums take their artist's genre. */
 export const GENRES: [id: string, label: string][] = [
   ['pop', 'Pop'], ['hip-hop', 'Hip-Hop'], ['r&b', 'R&B'], ['soul', 'Soul & Funk'], ['indie', 'Indie'], ['alternative', 'Alternative'],
-  ['rock', 'Rock'], ['metal', 'Metal'], ['emo', 'Punk & Emo'], ['folk', 'Folk'], ['country', 'Country'], ['jazz', 'Jazz'],
+  ['rock', 'Rock'], ['metal', 'Metal'], ['emo', 'Punk & Emo'], ['folk', 'Folk'], ['country', 'Country'], ['jazz', 'Jazz'], ['trad-pop', 'Traditional Pop'],
   ['blues', 'Blues'], ['classical', 'Classical'], ['electronic', 'Electronic & Dance'], ['hyperpop', 'Hyperpop'],
   ['latin', 'Latin'], ['k-pop', 'K-Pop'], ['reggae', 'Reggae'], ['chill', 'Lo-fi & Chill'],
 ]
@@ -129,7 +129,8 @@ const GENRE_RULES: [RegExp, string][] = [
   [/r&b|rnb|neo soul/, 'r&b'],
   [/\bsoul\b|funk|motown|disco|doo-wop|gospel/, 'soul'],
   [/blues/, 'blues'],
-  [/jazz|swing|big band|bebop|crooner|vocal standards|easy listening|lounge/, 'jazz'],
+  [/traditional pop|crooner|vocal standards|pop standards|easy listening|great american songbook|vocal pop/, 'trad-pop'],
+  [/jazz|swing|big band|bebop|lounge/, 'jazz'],
   [/metal|deathcore/, 'metal'],
   [/classical|orchestra|opera|baroque|symphon|composer/, 'classical'],
   [/country|bluegrass|honky/, 'country'],

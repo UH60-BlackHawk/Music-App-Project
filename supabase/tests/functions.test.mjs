@@ -133,6 +133,7 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   const titles = rows.map((x) => x.title)
   assert.ok(r.suggested >= 4, 'found suggestions: ' + JSON.stringify(rows))
   assert.equal(rows[0].name, 'Dean Martin', 'most similar artist to the most-played seed comes first')
+  assert.ok(!titles.includes('Let It Snow! Let It Snow! Let It Snow!'), 'an artist\'s non-holiday songs are preferred: ' + titles)
   assert.equal(rows[0].seed, 'Frank Sinatra')
   assert.ok(titles.includes('My Way'), '"More from" their own favourite artist, unheard songs only')
   assert.ok(!titles.includes("'S Wonderful") && !titles.includes('Fly Me to the Moon'), 'songs already heard are never suggested (even as a remaster)')
@@ -141,7 +142,7 @@ await test('suggest: similar artists\' unheard songs, by how much the student pl
   assert.ok(!artistsSuggested.some((n) => ['Sleepy Fish', 'Lofi Girl', 'Soothing Spore'].includes(n)), 'background (Lo-fi & Chill) music neither shapes picks nor gets suggested: ' + artistsSuggested)
   // Genres got looked up: Sinatra (jazz) -> Classics, the sleep artist -> Lo-fi & Chill, new artists too.
   const g = Object.fromEntries((await sql(`select name, genre from artists where name in ('Frank Sinatra', 'Soothing Spore', 'Dean Martin')`)).map((x) => [x.name, x.genre]))
-  assert.deepEqual(g, { 'Frank Sinatra': 'jazz', 'Soothing Spore': 'chill', 'Dean Martin': 'jazz' })
+  assert.deepEqual(g, { 'Frank Sinatra': 'trad-pop', 'Soothing Spore': 'chill', 'Dean Martin': 'trad-pop' })
 })
 await test('suggest: runs at most every few hours unless forced, and replaces the old list', async () => {
   assert.deepEqual(await musicAction({ action: 'suggest' }, { uid: other, db, facts }), { skipped: true })
@@ -168,8 +169,11 @@ await test('suggest: a student who clears "keep out of my picks" gets lo-fi sugg
 })
 await test('genres: MusicBrainz tags first, then Deezer; sleep and ambient music is recognised', async () => {
   const f = newFacts()
-  assert.equal(await f.genre('Frank Sinatra', { precise: true }), 'jazz')
-  assert.equal(await f.genre('Bing Crosby', { precise: true }), 'jazz', 'MusicBrainz: crooner / vocal jazz')
+  assert.equal(await f.genre('Frank Sinatra', { precise: true }), 'trad-pop', 'tagged jazz, vocal jazz, traditional pop: a crooner')
+  assert.equal(await f.genre('Bing Crosby', { precise: true }), 'trad-pop', 'MusicBrainz: crooner / vocal jazz')
+  assert.equal(await f.genre('Louis Armstrong', { precise: true }), 'jazz', 'a jazz musician stays Jazz')
+  assert.equal(await f.genre('Louis Armstrong & His Hot Seven', { precise: true }), 'jazz', 'a band named after its leader takes the leader\'s genre')
+  assert.equal(await newFacts().genre('Bing Crosby', { title: "Too-Ra-Loo-Ra-Loo-Ral (That's an Irish Lullaby)", precise: true }), 'trad-pop', 'a famous singer\'s lullaby isn\'t sleep music')
   assert.equal(await newFacts().genre('Bing Crosby'), 'jazz', 'Deezer alone: most of his albums are Jazz, though the first is a holiday record filed under Pop')
   assert.equal(await f.genre('Sleepy Fish', { precise: true }), 'chill', 'MusicBrainz says lo-fi')
   assert.equal(await f.genre('Soothing Spore', { precise: true }), 'chill', 'no MusicBrainz entry; Deezer says Electro but the albums are sleep music')
@@ -182,6 +186,9 @@ await test('genres: MusicBrainz tags first, then Deezer; sleep and ambient music
 await test('genres: an artist who shares a name is found through a song the student played', async () => {
   assert.equal(await newFacts().genre('nightfall', { title: 'Fading Light', precise: true }), 'chill', 'the sleep producer, not the metal band')
   assert.equal(await newFacts().genre('nightfall', { title: 'Athens', precise: true }), 'metal')
+  assert.equal(await newFacts().genre('nightfall', { title: 'A Song Deezer Does Not Have', precise: true }), null, 'unknown song: no guessing by name (that picked the metal band)')
+  assert.equal(mapTags([{ name: 'jazz', count: 12 }, { name: 'vocal jazz', count: 9 }, { name: 'traditional pop', count: 7 }], 1), 'trad-pop')
+  assert.equal(mapTags([{ name: 'jazz', count: 20 }, { name: 'dixieland', count: 9 }, { name: 'trumpet', count: 6 }, { name: 'traditional pop', count: 5 }], 1), 'jazz', 'only within the top three')
   assert.equal(mapTags([{ name: 'symphonic black metal', count: 8 }], 1), 'metal', 'symphonic metal is Metal, not Classical')
 })
 await test('similar artists come from Deezer in order, with a falling match score', async () => {

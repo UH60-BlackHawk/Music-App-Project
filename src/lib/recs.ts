@@ -10,6 +10,10 @@ const first = (name: string) => name.split(' ')[0]
 const HALF_LIFE = 30 * DAY
 /** At most this many picks by one artist, so the list doesn't turn into one artist's discography. */
 const PER_ARTIST = 2
+/** At most this many holiday songs (the owner's choice: Deezer's December top songs are mostly Christmas songs). */
+const MAX_HOLIDAY = 2
+/** Christmas and other holiday song titles. Same list as HOLIDAY_WORDS in supabase/functions/_shared/facts.ts. */
+const HOLIDAY_WORDS = /christmas|xmas|holiday|santa|sleigh|jingle|let it snow|snowfall|snowman|winter wonderland|mistletoe|noel|navidad|reindeer|silent night|deck the|frosty|rudolph|auld lang syne|chestnuts|home for the holidays|mem'?ries/i
 
 /**
  * "For You": songs you haven't heard, ranked by Aux's own algorithm. Never uses Spotify's recommendations.
@@ -23,7 +27,7 @@ const PER_ARTIST = 2
  *    - classmates with similar taste (cosine similarity of artist plays) who play it,
  *    - friends playing or rating it highly, or sending it to you,
  *    - more by artists you play, your genres, and what's popular at Nobles lately.
- * 4. Mix artists (at most two picks each) and give each pick its strongest reason.
+ * 4. Mix artists (at most two picks each, at most two holiday songs) and give each pick its strongest reason.
  * Background listening (the student's "quiet" genres, Lo-fi & Chill by default) counts as heard but doesn't
  * shape taste, and isn't suggested unless the student filters to that genre.
  * Only activity you're allowed to see (canSee) is used.
@@ -134,17 +138,21 @@ export function forYou(s: Data, n = 12, genre: GenreFilter = 'all'): Suggestion[
     if (score > 0.6 && best) scored.push({ track: t, score, reason: best[1] })
   }
 
-  // 4. Mix artists: best first, at most PER_ARTIST each; top up from the rest only if there aren't enough.
+  // 4. Mix: best first, at most PER_ARTIST per artist and MAX_HOLIDAY holiday songs; if that leaves too few,
+  // top up with other artists' repeats, but never more holiday songs.
   scored.sort((a, b) => b.score - a.score)
   const out: Suggestion[] = []
   const perArtist: Record<ID, number> = {}
+  let holiday = 0
+  const holidayOk = (x: Suggestion) => !HOLIDAY_WORDS.test(x.track.title) || holiday < MAX_HOLIDAY
+  const take = (x: Suggestion) => { out.push(x); if (HOLIDAY_WORDS.test(x.track.title)) holiday++ }
   for (const x of scored) {
     if (out.length >= n) break
-    if ((perArtist[x.track.artistId] ?? 0) >= PER_ARTIST) continue
+    if ((perArtist[x.track.artistId] ?? 0) >= PER_ARTIST || !holidayOk(x)) continue
     perArtist[x.track.artistId] = (perArtist[x.track.artistId] ?? 0) + 1
-    out.push(x)
+    take(x)
   }
-  for (const x of scored) if (out.length < n && !out.includes(x)) out.push(x)
+  for (const x of scored) if (out.length < n && !out.includes(x) && holidayOk(x)) take(x)
   return out
 }
 

@@ -17,7 +17,8 @@ const GENRE_RULES: [RegExp, string][] = [
   [/r&b|rnb|neo soul/, 'r&b'],
   [/\bsoul\b|funk|motown|disco|doo-wop|gospel/, 'soul'],
   [/blues/, 'blues'],
-  [/jazz|swing|big band|bebop|crooner|vocal standards|easy listening|lounge/, 'jazz'],
+  [/traditional pop|crooner|vocal standards|pop standards|easy listening|great american songbook|vocal pop/, 'trad-pop'],
+  [/jazz|swing|big band|bebop|lounge/, 'jazz'],
   [/metal|deathcore/, 'metal'],
   [/classical|orchestra|opera|baroque|symphon|composer/, 'classical'],
   [/country|bluegrass|honky/, 'country'],
@@ -41,12 +42,14 @@ export function mapGenre(genres: string[] = []): string {
  * count (Last.fm counts run 0..100; MusicBrainz counts are raw votes, so it passes 1).
  */
 export function mapTags(tags: { name: string; count?: number }[] = [], minCount = 5): string | null {
-  for (const t of tags.slice(0, 8)) {
-    if (t.count !== undefined && t.count < minCount) continue
-    const g = t.name.toLowerCase()
-    for (const [re, id] of GENRE_RULES) if (re.test(g)) return id
-  }
-  return null
+  // Each usable tag's genre (null for tags like "trumpet" or "60s"), in the artist's own order.
+  const genres = tags.filter((t) => t.count === undefined || t.count >= minCount).slice(0, 8)
+    .map((t) => GENRE_RULES.find(([re]) => re.test(t.name.toLowerCase()))?.[1] ?? null)
+  const first = genres.find((g) => g) ?? null
+  // Crooners are tagged "jazz" and "traditional pop" alike (Frank Sinatra: jazz, vocal jazz, traditional pop);
+  // they belong in Traditional Pop when it's among their top three tags. Jazz musicians rarely carry that tag.
+  if (first === 'jazz' && genres.slice(0, 3).includes('trad-pop')) return 'trad-pop'
+  return first
 }
 
 /** A short stable id fragment from text (for songs that exist only on Last.fm). */

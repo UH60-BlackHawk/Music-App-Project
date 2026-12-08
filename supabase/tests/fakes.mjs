@@ -32,7 +32,7 @@ export const LF_SIMILAR = {
 }
 export const LF_TOP = {
   'frank sinatra': ['Fly Me to the Moon', 'My Way', "'S Wonderful"],
-  'dean martin': ["That's Amore", 'Everybody Loves Somebody'],
+  'dean martin': ['Let It Snow! Let It Snow! Let It Snow!', "That's Amore", 'Everybody Loves Somebody'],
   'bing crosby': ['Swinging on a Star', 'Pennies from Heaven'],
   'clairo': ['Juna', 'Sofia', 'Bags'],
   'laufey': ['From The Start', 'Valentine'],
@@ -59,15 +59,16 @@ const dzByKey = (id) => Object.values(DZ_ARTISTS).find((a) => a.id === id)?.key
 const proper = (lower) => lower.replace(/ #.*$/, '').replace(/\b\w/g, (c) => c.toUpperCase())
 // Deezer files albums under broad genres; MusicBrainz has community tags. Sleep music: no MusicBrainz entry,
 // Deezer says "Electro" (few fans), or its album titles give it away.
-export const DZ_GENRES = { 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Pop', 'Jazz', 'Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'],
+export const DZ_GENRES = { 'louis armstrong': ['Jazz'], 'frank sinatra': ['Jazz'], 'dean martin': ['Jazz'], 'bing crosby': ['Pop', 'Jazz', 'Jazz'], 'clairo': ['Alternative', 'Pop'], 'laufey': ['Jazz'],
   'soothing spore': ['Electro'], 'sleepy fish': ['Electro'], 'lofi girl': ['Rap/Hip Hop'], 'inertia.': ['Electro'], 'nightfall #metal': ['Metal'], 'nightfall #sleep': ['Electro'], 'ofenbach': ['Dance'] }
 export const DZ_FANS = { 'frank sinatra': 3000000, 'dean martin': 900000, 'bing crosby': 400000, 'clairo': 800000, 'laufey': 600000, 'soothing spore': 900, 'sleepy fish': 60000,
   'lofi girl': 200000, 'inertia.': 2500, 'nightfall #metal': 45000, 'nightfall #sleep': 400, 'ofenbach': 700000 }
 export const DZ_ALBUMS = { 'soothing spore': ['Deep Sleep Music for Babies', 'Rest'], 'sleepy fish': ['My Room Becomes the Sea'], 'bing crosby': ['White Christmas', 'Swinging on a Star', 'Pennies'] }
 // Which artist recorded a song (for "find the artist through a song they played").
-const DZ_SONGS = { 'fading light': 'nightfall #sleep', 'athens': 'nightfall #metal' }
+const DZ_SONGS = { 'rest': 'soothing spore', 'be mine': 'ofenbach', 'fading light': 'nightfall #sleep', 'athens': 'nightfall #metal', "too-ra-loo-ra-loo-ral (that's an irish lullaby)": 'bing crosby' }
 export const MB_TAGS = { 'frank sinatra': [['jazz', 12], ['vocal jazz', 9], ['traditional pop', 7]], 'dean martin': [['vocal jazz', 4], ['traditional pop', 3]], 'sleepy fish': [['lo-fi', 3], ['chillhop', 2]],
-  'clairo': [['bedroom pop', 6], ['indie pop', 4]], 'nightfall #metal': [['symphonic black metal', 8], ['gothic metal', 5]], 'bing crosby': [['crooner', 5], ['vocal jazz', 4]] }
+  'clairo': [['bedroom pop', 6], ['indie pop', 4]], 'nightfall #metal': [['symphonic black metal', 8], ['gothic metal', 5]], 'bing crosby': [['crooner', 5], ['vocal jazz', 4]],
+  'louis armstrong': [['jazz', 20], ['dixieland', 9], ['trumpet', 6], ['vocal jazz', 5]] }
 const mbId = (k) => 'mb-' + k.replace(/[^a-z0-9]/g, '_')
 const mbKey = (id) => [...Object.keys(MB_TAGS), ...Object.values(DZ_SONGS)].find((k) => mbId(k) === id)
 const knownArtist = (k) => !!(LF_TOP[k] || LF_SIMILAR[k] || DZ_GENRES[k])
@@ -144,8 +145,14 @@ export function fakeFetch(calls = []) {
       }
       if (path === '/search') {
         const q = u.searchParams.get('q')
-        const name = (q.match(/artist:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
-        const title = (q.match(/track:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        // Field search (artist:"x" track:"y"), or free text "x y" (matched against known songs).
+        let name = (q.match(/artist:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        let title = (q.match(/track:"([^"]*)"/) ?? [])[1]?.toLowerCase() ?? ''
+        if (!/artist:"/.test(q)) {
+          const free = q.toLowerCase()
+          title = Object.keys(DZ_SONGS).find((t) => free.endsWith(' ' + t)) ?? ''
+          name = title ? free.slice(0, -title.length - 1) : ''
+        }
         const k = DZ_SONGS[title] ?? (knownArtist(name) && (LF_TOP[name] ?? []).some((t) => t.toLowerCase() === title) ? name : null)
         return json({ data: k ? [{ id: 1, title, artist: { id: dzArtist(k).id, name: proper(k) } }] : [] })
       }
