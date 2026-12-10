@@ -208,7 +208,7 @@ I couldn't open Vercel's website from my side, so a button may be named slightly
 1. Open <https://github.com/UH60-BlackHawk/Music-App-Project> and click **Settings** (the tab with a gear, top right of the repository).
 2. The **General** page opens. Scroll to **Default branch**, click the button with two arrows next to `main`, pick **aux-prototype**, and click **Update**, then **I understand, update the default branch**.
 
-**2. Create the site on Vercel**
+**2. Create the site on Vercel** (done: Aux is at https://music-app-project-psl3.vercel.app/)
 
 1. Go to <https://vercel.com/signup>. Choose **Hobby** (the free plan), type your name, and click **Continue with GitHub**. Allow access when GitHub asks.
 2. Click **Add New…** (top right), then **Project**.
@@ -224,13 +224,13 @@ If the address shows a blank page or a "404", Vercel probably built `main`. In t
 **3. Tell Supabase about the new address** (so sign-in emails work there)
 
 1. Open <https://supabase.com/dashboard>, click the **Aux** project, then **Authentication** in the sidebar, then **URL Configuration**.
-2. Change **Site URL** to your address with a slash at the end, for example `https://aux-nobles.vercel.app/`. Click **Save**.
-3. Under **Redirect URLs**, click **Add URL**, enter your address followed by `/**` (for example `https://aux-nobles.vercel.app/**`), and save. Keep the `http://127.0.0.1:5173/` entry: that's for running Aux from VS Code.
+2. Change **Site URL** to your address with a slash at the end, for Aux, `https://music-app-project-psl3.vercel.app/`. Click **Save**.
+3. Under **Redirect URLs**, click **Add URL**, enter your address followed by `/**` (for Aux, `https://music-app-project-psl3.vercel.app/**`), and save. Keep the `http://127.0.0.1:5173/` entry: that's for running Aux from VS Code.
 
 **4. Tell Spotify about the new address** (only needed for you and your Spotify testers)
 
 1. Open <https://developer.spotify.com/dashboard>, click the **Aux** app, then **Settings**, then **Edit**.
-2. Under **Redirect URIs**, type your address with a slash at the end, exactly, for example `https://aux-nobles.vercel.app/`, and click **Add**. Keep `http://127.0.0.1:5173/`.
+2. Under **Redirect URIs**, type your address with a slash at the end, exactly, for Aux, `https://music-app-project-psl3.vercel.app/`, and click **Add**. Keep `http://127.0.0.1:5173/`.
 3. Scroll down and click **Save**.
 
 **5. Put it on your phone**

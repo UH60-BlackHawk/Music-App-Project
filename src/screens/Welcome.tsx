@@ -100,7 +100,7 @@ export default function Welcome() {
           <h2>Sign in with your school email</h2>
           <input className="input" type="email" inputMode="email" placeholder={`you@${SCHOOL_DOMAIN}`} value={email} onChange={(e) => setEmail(e.target.value)} aria-label="School email" autoFocus />
           {err && <p className="error">{err}</p>}
-          <button className="btn primary block" disabled={busy}>{busy ? 'Sending…' : LIVE ? 'Email me a sign-in link' : 'Send me a code'}</button>
+          <button className="btn primary block" disabled={busy}>{busy ? 'Sending…' : LIVE ? 'Email me a sign-in code' : 'Send me a code'}</button>
           {!LIVE && <button type="button" className="btn ghost block" onClick={() => { setEmail(`jellis27@${SCHOOL_DOMAIN}`); setName('Jordan Ellis'); setErr('') }}>Use the demo student</button>}
           <p className="fine">One account per school email. We never post without you choosing to share.</p>
         </form>
