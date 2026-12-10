@@ -6,7 +6,7 @@ Three free accounts power the real version of Aux:
 - **Spotify for Developers** powers searching all of Spotify for everyone, and Spotify sign-in for you and up to four testers.
 - **Last.fm** was going to give everyone else automatic listening history, but since December 2026 Last.fm charges for API keys (Last.fm Pro), so it's **on hold** and Part C is optional. For You's new-song picks and genres use free public music data (Deezer and MusicBrainz) instead, with nothing to set up.
 
-Each part takes about 10 minutes. Parts A and B can be done in either order; Part D needs A, B and C done.
+Each part takes about 10 minutes. Parts A and B can be done in either order; Part D needs A, B and C done. **Part F** puts Aux online at a web address classmates can open and add to their phone's home screen.
 
 ---
 
@@ -194,6 +194,55 @@ Sign in to Aux with your `@nobles.edu` address. The email should come from your 
 - The lasting fix is your own domain (below), with its sender records set up, so mail filters can verify it really comes from Aux.
 
 When Aux grows, a more official option is to buy a domain (about $10 a year) and use a sending service like Resend, or to ask the school for an address. The steps above are the same, just with that service's details.
+
+---
+
+## Part F: Put Aux online (hosting)
+
+Aux is hosted as a **website that installs like an app**: classmates open the address once, tap "Add to Home Screen", and from then on it opens from an icon, full screen, without the browser bar. It uses **Vercel** (free for personal, non-commercial projects), which rebuilds the site by itself every time new code is pushed to GitHub. No settings need typing into Vercel: the public values it needs are already in `.env.production` in the project.
+
+I couldn't open Vercel's website from my side, so a button may be named slightly differently from what's written here. Look for the closest match.
+
+**1. Make `aux-prototype` the main branch on GitHub** (skip this if I've told you I did it). Vercel puts the repository's main ("default") branch online, and all of Aux lives on `aux-prototype`.
+
+1. Open <https://github.com/UH60-BlackHawk/Music-App-Project> and click **Settings** (the tab with a gear, top right of the repository).
+2. The **General** page opens. Scroll to **Default branch**, click the button with two arrows next to `main`, pick **aux-prototype**, and click **Update**, then **I understand, update the default branch**.
+
+**2. Create the site on Vercel**
+
+1. Go to <https://vercel.com/signup>. Choose **Hobby** (the free plan), type your name, and click **Continue with GitHub**. Allow access when GitHub asks.
+2. Click **Add New…** (top right), then **Project**.
+3. Under **Import Git Repository**, find **Music-App-Project** and click **Import**. If it isn't listed, click **Adjust GitHub App Permissions** (or **Configure GitHub App**), choose **Only select repositories**, add **Music-App-Project**, click **Save**, and go back.
+4. On the **Configure Project** page:
+   - **Project Name:** `aux-nobles` (this becomes the address, `aux-nobles.vercel.app`; if it's taken, Vercel suggests another, which is fine).
+   - **Framework Preset** should say **Vite**. Leave **Build and Output Settings** and **Environment Variables** alone.
+5. Click **Deploy**. After a minute or two you'll see a "Congratulations" screen. Click **Continue to Dashboard**.
+6. Under **Domains**, copy the address (for example `https://aux-nobles.vercel.app`) and **send it to me in our chat**. It's public, so that's safe.
+
+If the address shows a blank page or a "404", Vercel probably built `main`. In the project, click **Settings**, then **Git** (on some layouts **Environments → Production**), set **Production Branch** to `aux-prototype`, save, then go to **Deployments**, click the **…** next to the newest one and choose **Redeploy**.
+
+**3. Tell Supabase about the new address** (so sign-in emails work there)
+
+1. Open <https://supabase.com/dashboard>, click the **Aux** project, then **Authentication** in the sidebar, then **URL Configuration**.
+2. Change **Site URL** to your address with a slash at the end, for example `https://aux-nobles.vercel.app/`. Click **Save**.
+3. Under **Redirect URLs**, click **Add URL**, enter your address followed by `/**` (for example `https://aux-nobles.vercel.app/**`), and save. Keep the `http://127.0.0.1:5173/` entry: that's for running Aux from VS Code.
+
+**4. Tell Spotify about the new address** (only needed for you and your Spotify testers)
+
+1. Open <https://developer.spotify.com/dashboard>, click the **Aux** app, then **Settings**, then **Edit**.
+2. Under **Redirect URIs**, type your address with a slash at the end, exactly, for example `https://aux-nobles.vercel.app/`, and click **Add**. Keep `http://127.0.0.1:5173/`.
+3. Scroll down and click **Save**.
+
+**5. Put it on your phone**
+
+- **iPhone:** open the address in **Safari**, tap the **Share** button (square with an arrow), scroll down, tap **Add to Home Screen**, then **Add**.
+- **Android:** open the address in **Chrome**, tap the **⋮** menu, then **Add to Home screen** or **Install app**.
+
+On iPhone the home-screen app keeps its own sign-in, separate from Safari. So sign in **inside the app**, by typing the code from the email. Tapping the link in the email opens Safari instead, which signs in Safari, not the app.
+
+**Updates:** every time I push new code, Vercel rebuilds the site by itself within a couple of minutes. To get the new version on your phone, close Aux fully (swipe it away) and open it again.
+
+The site signs in `@nobles.edu` addresses only, but anyone with the address can see the sign-in screen. Before sharing it beyond a few testers, see **Before real students use it** below.
 
 ---
 

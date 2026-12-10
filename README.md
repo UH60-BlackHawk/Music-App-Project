@@ -20,6 +20,8 @@ In VS Code there are two options in Run and Debug: **Run Aux** (sample data) and
 
 Or in VS Code: open this folder and press F5 ("Run Aux"). It installs dependencies, starts the dev server and opens the app in your default browser.
 
+**Online:** the hosted version (Vercel, rebuilt on every push, connected to the real backend, settings in `.env.production`) installs on phones from the browser's "Add to Home Screen". Setup steps are in [`docs/SETUP.md`](docs/SETUP.md), Part F.
+
 Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 digits work as the code. "Reset demo data" in Settings starts over.
 
 ## What's in the prototype
@@ -47,7 +49,8 @@ Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 di
 
 - Vite, React 18, TypeScript
 - Zustand store persisted to `localStorage` (stands in for a backend)
-- React Router with hash routing, so the build can be hosted on any static host
+- React Router with hash routing, so the build can be hosted on any static host (it's on Vercel)
+- Installable web app: `public/manifest.webmanifest`, the icon (`public/icon.svg`, exported to PNGs) and Apple home-screen tags in `index.html`. No service worker, so a new version shows up the next time the app is opened
 - Plain CSS driven by design tokens
 
 ## Backend (in progress)
@@ -55,10 +58,11 @@ Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 di
 The backend is **Supabase** (hosted Postgres with built-in email sign-in and realtime updates). Status:
 
 - **Done:** the app connects to Supabase when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set ("live mode"): real sign-in by emailed link or code, everything loads from and saves to the database, new messages arrive live, and charts and prediction points come from server totals. Without those settings it runs on sample data as before.
-- **Done:** the database schema with security rules, in `supabase/migrations/`. School-email-only sign-up, privacy settings, blocking, who can message whom, sealed NMA votes, prediction lock times and admin-only moderation are enforced by the database itself. 33 automated tests cover them (`npm run test:db`, see `docs/SETUP.md`).
+- **Done:** the database schema with security rules, in `supabase/migrations/`. School-email-only sign-up, privacy settings, blocking, who can message whom, sealed NMA votes, prediction lock times and admin-only moderation are enforced by the database itself. 39 automated tests cover them (`npm run test:db`, see `docs/SETUP.md`).
 - **Done:** server functions (Supabase Edge Functions, `supabase/functions/`) for searching all of Spotify and looking up pasted song links (app-only Spotify access, so no 5-person limit; used by every song picker and the Discover search), for For You's new-song picks and artist genres from free public music data (Deezer and MusicBrainz, the `music` function), and for Last.fm (on hold: Last.fm now charges for API keys): students sign in on Last.fm to prove the account is theirs, then recent plays import every 10 minutes or on demand. Tested against stand-in Spotify and Last.fm services (`npm run test:functions`).
 - **Done:** best-part clips play through Spotify's official embedded player for anyone (jumping to the chosen 30 seconds and stopping after them); students logged in to Spotify in their browser hear the full song, others hear Spotify's 30-second preview. Testers signed in with Spotify keep full playback. Tested against a stand-in for Spotify's player script.
-- **Next:** hosting the app online so classmates can open it, and an email-sending service so students can receive sign-in emails.
+- **Done:** sign-in emails to every student (custom SMTP), and the files for hosting the app online as an installable website (app icon, `public/manifest.webmanifest`, `.env.production`).
+- **Next:** the owner creates the Vercel site and adds its address to Supabase and Spotify (`docs/SETUP.md`, Part F), then the school check before inviting classmates.
 - **Setup steps** for the Spotify and Supabase accounts are in [`docs/SETUP.md`](docs/SETUP.md).
 
 ## Layout

@@ -155,7 +155,8 @@ function bridgeRemote(base: string): Remote {
   }
 }
 
+// The test bridge wins: a test build also picks up .env.production's real Supabase values, and must never use them.
 export const remote: Remote | null =
-  env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY ? supabaseRemote(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
-    : env.VITE_TEST_BRIDGE ? bridgeRemote(env.VITE_TEST_BRIDGE)
+  env.VITE_TEST_BRIDGE ? bridgeRemote(env.VITE_TEST_BRIDGE)
+    : env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY ? supabaseRemote(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
       : null
