@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { useStore } from './store'
 import { Icon } from './components/ui'
 import { Wordmark } from './components/Brand'
@@ -28,9 +28,40 @@ const TABS = [
 // `?embed=1` drops the outer frame so Aux can be hosted inside another app's web view later.
 const embed = new URLSearchParams(location.search).has('embed')
 
+/** Like an app: a new screen opens at the top, and going back returns to where you were scrolled. */
+function useScrollMemory() {
+  const { key } = useLocation()
+  const nav = useNavigationType()
+  const saved = useRef(new Map<string, number>())
+  const current = useRef(key)
+  useEffect(() => {
+    let frame = 0
+    const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => saved.current.set(current.current, window.scrollY)) }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame) }
+  }, [])
+  useLayoutEffect(() => {
+    current.current = key
+    window.scrollTo(0, nav === 'POP' ? saved.current.get(key) ?? 0 : 0)
+  }, [key, nav])
+}
+
+/** Phones tint the status bar from theme-color: match the current theme's background. */
+function useThemeColor(theme: string) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const app = document.querySelector('.app')
+      const meta = document.querySelector('meta[name="theme-color"]')
+      const color = app && getComputedStyle(app).backgroundColor
+      if (meta && color && color !== 'rgba(0, 0, 0, 0)') meta.setAttribute('content', color)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [theme])
+}
+
 function Shell() {
   const { pathname } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  useScrollMemory()
   // The ceremony and chat threads are full-screen: no tab bar (a thread has its own composer there).
   const immersive = pathname.startsWith('/ceremony') || /^\/messages\/.+/.test(pathname)
   return (
@@ -73,6 +104,7 @@ export default function App() {
   const ready = useStore((s) => s.signedIn && s.onboarded)
   const connecting = useLive((s) => !s.ready)
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
+  useThemeColor(theme)
   if (connecting) return <div className={`app ${embed ? 'embed' : ''}`}><div className="splash"><Wordmark size={56} /><p className="muted">Connecting…</p></div></div>
   return <HashRouter>{ready ? <Shell /> : <div className={`app ${embed ? 'embed' : ''}`}><Welcome /></div>}</HashRouter>
 }

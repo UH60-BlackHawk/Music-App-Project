@@ -9,6 +9,9 @@ import { useStore } from './store'
 import './styles/themes.css'
 import './styles/base.css'
 
+// iPhones ignore the page's "no zooming" setting, so block their pinch gesture directly (apps don't pinch-zoom).
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false })
+
 // Live mode: restore the session and load data from the backend (no-op in sample mode).
 // Then finish a Spotify sign-in if one is in progress, refresh real listening data, and then For You's
 // similar-song candidates (they're based on that listening).
