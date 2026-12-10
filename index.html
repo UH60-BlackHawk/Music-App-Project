@@ -21,9 +21,13 @@
     <!-- splash style: start -->
     <style>
       html.booting { background: #0b3b8c; }
-      #splash { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: #0b3b8c; transition: opacity 0.35s ease; }
+      #splash { position: fixed; inset: 0; z-index: 1000; background: #0b3b8c; transition: opacity 0.35s ease; }
       #splash.gone { opacity: 0; pointer-events: none; }
-      .splash-mark { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+      /* Placed by the screen's width, not its height: an iPhone home-screen app briefly reports the full phone
+         height (status bar included) as it starts, then corrects it, which made a centred logo jump. On phones
+         100vw is about half the height under the status bar, so this still looks centred. */
+      .splash-mark { position: absolute; left: 50%; top: min(100vw, 50%); transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+      @media (max-device-height: 740px) { .splash-mark { top: min(86vw, 50%); } } /* iPhone SE and 8: shorter screens */
       .splash-mark svg, .splash-mark img { display: block; }
     </style>
     <!-- splash style: end -->
