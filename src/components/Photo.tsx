@@ -5,6 +5,26 @@ import { Avatar, Icon, Sheet } from './ui'
 const VIEW = 260 // on-screen crop circle, px
 const OUT = 320 // saved image size, px (small so it fits comfortably in browser storage)
 const MAX_FILE = 15 * 1024 * 1024
+// The database only accepts photos under 60,000 characters (profiles.photo check). A detailed phone photo can
+// exceed that even at 320 px, so save() lowers the quality, then the size, until it fits, with room to spare.
+const MAX_CHARS = 50_000
+
+/** Draws the crop at `size` px and returns the best JPEG that fits in MAX_CHARS (or null if none does). */
+export function fitPhoto(draw: (ctx: CanvasRenderingContext2D, size: number) => void): string | null {
+  for (const size of [OUT, 256, 200]) {
+    const c = document.createElement('canvas')
+    c.width = c.height = size
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, size, size)
+    draw(ctx, size)
+    for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) {
+      const url = c.toDataURL('image/jpeg', q)
+      if (url.startsWith('data:image/') && url.length <= MAX_CHARS) return url
+    }
+  }
+  return null
+}
 
 /**
  * Your own avatar with a camera badge. Tapping it lets you choose, crop and save a profile photo,
@@ -81,15 +101,14 @@ function Cropper({ src, onCancel, onSave, onError }: { src: string; onCancel: ()
     if (d) setPos(clamp({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }))
   }
   const save = () => {
-    if (!img.current) return
-    const c = document.createElement('canvas')
-    c.width = c.height = OUT
-    const r = OUT / VIEW
-    const ctx = c.getContext('2d')!
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, OUT, OUT)
-    ctx.drawImage(img.current, (VIEW / 2 - dw / 2 + at.x) * r, (VIEW / 2 - dh / 2 + at.y) * r, dw * r, dh * r)
-    onSave(c.toDataURL('image/jpeg', 0.85))
+    const el = img.current
+    if (!el) return
+    const url = fitPhoto((ctx, size) => {
+      const r = size / VIEW
+      ctx.drawImage(el, (VIEW / 2 - dw / 2 + at.x) * r, (VIEW / 2 - dh / 2 + at.y) * r, dw * r, dh * r)
+    })
+    if (url) onSave(url)
+    else onError()
   }
 
   return (

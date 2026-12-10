@@ -9,6 +9,14 @@ const pg = require('pg');
 const APP = process.env.APP_URL || 'http://127.0.0.1:4175/';
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 const log = (...a) => console.log(...a);
+/** An uncompressed bitmap of random pixels: the hardest kind of photo to shrink. */
+function noiseBmp(w, h) {
+  const row = Math.ceil((w * 3) / 4) * 4, size = 54 + row * h, buf = Buffer.alloc(size);
+  buf.write('BM'); buf.writeUInt32LE(size, 2); buf.writeUInt32LE(54, 10); buf.writeUInt32LE(40, 14);
+  buf.writeInt32LE(w, 18); buf.writeInt32LE(h, 22); buf.writeUInt16LE(1, 26); buf.writeUInt16LE(24, 28);
+  require('crypto').randomFillSync(buf, 54);
+  return buf;
+}
 (async () => {
   await db.connect();
   const b = await chromium.launch();
@@ -130,6 +138,12 @@ const log = (...a) => console.log(...a);
   log('Last.fm connected, plays imported:', (await db.query(`select count(*)::int n from listens l join profiles p on p.id = l.user_id where p.handle = 'mokafor27' and l.track_id <> 't-juna'`)).rows[0].n, '| address bar cleaned:', !maya.url().includes('token='));
   await maya.goto(APP + '#/profile/me'); await maya.waitForTimeout(500);
   log('profile now playing (from Last.fm):', (await maya.textContent('.nowplaying')).replace(/\s+/g, ' ').trim());
+  // Profile photo: a worst-case photo (random noise barely compresses) must still fit the database's size rule
+  const [chooser] = await Promise.all([maya.waitForEvent('filechooser'), maya.click('.photo-edit')]);
+  await chooser.setFiles({ name: 'noise.bmp', mimeType: 'image/bmp', buffer: noiseBmp(1200, 900) });
+  await maya.click('button:has-text("Save photo")'); await maya.waitForTimeout(1500);
+  const photo = (await db.query(`select char_length(photo) n from profiles where handle = 'mokafor27'`)).rows[0].n;
+  log('worst-case profile photo saved:', photo > 0 && photo < 60000, `(${photo} characters)`);
   // Sign-in link opened in another tab: the tab still on "Check your inbox" follows along
   const ctx3 = await b.newContext({ viewport: { width: 390, height: 844 } });
   const waiting = await ctx3.newPage(), linkTab = await ctx3.newPage();

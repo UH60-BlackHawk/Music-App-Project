@@ -26,6 +26,15 @@ const friendly = (e: unknown) => {
   return m
 }
 
+/** What to say about the link in the sign-in email, for the device the student is on. In the home-screen app the
+ *  link opens the browser (which has its own, separate sign-in on iPhone), so only the code signs the app in. */
+function linkHint() {
+  const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+  if (installed) return 'Type it below. (The link in that email opens your browser, not this app.)'
+  const phone = matchMedia('(pointer: coarse)').matches
+  return <>Type it below, or {phone ? 'tap' : 'click'} the link in that email <b>on this {phone ? 'phone' : 'computer'}</b>.</>
+}
+
 export default function Welcome() {
   const s = useStore()
   const [step, setStep] = useState(s.signedIn ? (LIVE && !s.users.me.name ? 2 : 3) : 0)
@@ -111,7 +120,7 @@ export default function Welcome() {
           <h2>Check your inbox</h2>
           {LIVE
             ? <>
-                <p className="muted">We emailed a sign-in code to <b>{email}</b>. Type it below, or click the link in that email <b>on this computer</b>.</p>
+                <p className="muted">We emailed a sign-in code to <b>{email}</b>. {linkHint()}</p>
                 <p className="fine">Not there after a minute? Check your spam or junk folder, and mark it “Not spam” so the next one arrives normally.</p>
               </>
             : <p className="muted">We sent a 6-digit code to <b>{email}</b>.</p>}
