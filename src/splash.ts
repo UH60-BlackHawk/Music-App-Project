@@ -15,10 +15,10 @@ export function hideSplash() {
   if (hiding) return
   hiding = true
   const el = document.getElementById('splash')
-  if (!el) return resolveGone()
+  if (!el) { document.documentElement.classList.remove('booting'); return resolveGone() }
   setTimeout(() => {
     el.classList.add('gone')
-    setTimeout(() => { el.remove(); resolveGone() }, 400)
+    setTimeout(() => { el.remove(); document.documentElement.classList.remove('booting'); resolveGone() }, 400)
   }, Math.max(0, MIN_MS - performance.now()))
 }
 

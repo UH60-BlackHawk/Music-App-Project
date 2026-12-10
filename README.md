@@ -50,7 +50,7 @@ Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 di
 - Vite, React 18, TypeScript
 - Zustand store persisted to `localStorage` (stands in for a backend)
 - React Router with hash routing, so the build can be hosted on any static host (it's on Vercel)
-- Installable web app: `public/manifest.webmanifest`, the icon (`public/icon.svg`, exported to PNGs) and Apple home-screen tags in `index.html`. No service worker, so a new version shows up the next time the app is opened. It behaves like an app on phones: no zooming, no rubber-band bounce, no text selection on buttons, the status bar takes the theme's colour, Back returns to where you were scrolled, and it opens with a splash screen (`#splash` in `index.html`, `src/splash.ts`; iPhone launch pictures from `scripts/splash-images.cjs`)
+- Installable web app: `public/manifest.webmanifest`, the icon (`public/icon.svg`, exported to PNGs) and Apple home-screen tags in `index.html`. No service worker, so a new version shows up the next time the app is opened. It behaves like an app on phones: no zooming, no rubber-band bounce, no text selection on buttons, the status bar takes the theme's colour, Back returns to where you were scrolled, and it opens with a splash screen (`#splash` in `index.html`, `src/splash.ts`; iPhone launch pictures drawn from that same splash by `scripts/splash-images.cjs`)
 - Plain CSS driven by design tokens
 
 ## Backend (in progress)
