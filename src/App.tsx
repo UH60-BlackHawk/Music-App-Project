@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
+import { hideSplash, splashGone } from './splash'
 import { useStore } from './store'
 import { Icon } from './components/ui'
 import { Wordmark } from './components/Brand'
@@ -46,16 +47,18 @@ function useScrollMemory() {
   }, [key, nav])
 }
 
-/** Phones tint the status bar from theme-color: match the current theme's background. */
+/** Phones tint the status bar from theme-color: match the current theme's background (after the splash, which is navy). */
 function useThemeColor(theme: string) {
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
+    let live = true
+    splashGone.then(() => requestAnimationFrame(() => {
+      if (!live) return
       const app = document.querySelector('.app')
       const meta = document.querySelector('meta[name="theme-color"]')
       const color = app && getComputedStyle(app).backgroundColor
       if (meta && color && color !== 'rgba(0, 0, 0, 0)') meta.setAttribute('content', color)
-    })
-    return () => cancelAnimationFrame(frame)
+    }))
+    return () => { live = false }
   }, [theme])
 }
 
@@ -105,6 +108,7 @@ export default function App() {
   const connecting = useLive((s) => !s.ready)
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useThemeColor(theme)
+  useEffect(() => { if (!connecting) hideSplash() }, [connecting])
   if (connecting) return <div className={`app ${embed ? 'embed' : ''}`}><div className="splash"><Wordmark size={56} /><p className="muted">Connecting…</p></div></div>
   return <HashRouter>{ready ? <Shell /> : <div className={`app ${embed ? 'embed' : ''}`}><Welcome /></div>}</HashRouter>
 }
