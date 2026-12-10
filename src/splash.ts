@@ -7,7 +7,7 @@ const MIN_MS = 700
 const MAX_MS = 8000
 
 let resolveLeaving: () => void
-/** Resolves when the splash starts fading out. The status bar keeps the splash's navy until then, and changes to
+/** Resolves when the splash starts fading out. The status bar keeps the splash's white until then, and changes to
  *  the theme's colour during the fade: changing it after the fade made the top strip blink (owner's recording). */
 export const splashLeaving = new Promise<void>((r) => { resolveLeaving = r })
 

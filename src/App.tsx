@@ -47,7 +47,7 @@ function useScrollMemory() {
   }, [key, nav])
 }
 
-/** Phones tint the status bar from theme-color: match the current theme's background (from when the navy splash starts fading). */
+/** Phones tint the status bar from theme-color: match the current theme's background (from when the white splash starts fading). */
 function useThemeColor(theme: string) {
   useEffect(() => {
     let live = true
