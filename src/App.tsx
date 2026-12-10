@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
-import { hideSplash, splashGone } from './splash'
+import { hideSplash, splashLeaving } from './splash'
 import { useStore } from './store'
 import { Icon } from './components/ui'
 import { Wordmark } from './components/Brand'
@@ -47,11 +47,11 @@ function useScrollMemory() {
   }, [key, nav])
 }
 
-/** Phones tint the status bar from theme-color: match the current theme's background (after the splash, which is navy). */
+/** Phones tint the status bar from theme-color: match the current theme's background (from when the navy splash starts fading). */
 function useThemeColor(theme: string) {
   useEffect(() => {
     let live = true
-    splashGone.then(() => requestAnimationFrame(() => {
+    splashLeaving.then(() => requestAnimationFrame(() => {
       if (!live) return
       const app = document.querySelector('.app')
       const meta = document.querySelector('meta[name="theme-color"]')
