@@ -6,8 +6,11 @@ import { startLive } from './services/live'
 import { startLastfm } from './services/lastfm'
 import { refreshSuggestions } from './services/suggest'
 import { useStore } from './store'
+import { trackVisibleArea } from './viewport'
 import './styles/themes.css'
 import './styles/base.css'
+
+trackVisibleArea()
 
 // iPhones ignore the page's "no zooming" setting, so block their pinch gesture directly (apps don't pinch-zoom).
 for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false })

@@ -265,10 +265,13 @@ h3 { font-size: calc(16px * var(--head-scale)); }
 .clip-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* Sheets */
-.sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.5); animation: fade-in 0.15s both; }
-.sheet { width: 100%; max-width: 480px; max-height: 86dvh; display: flex; flex-direction: column; background-color: var(--bg); background-image: var(--bg-image); color: var(--text); border-radius: var(--radius) var(--radius) 0 0; border-top: var(--border-w) solid var(--border); animation: sheet-up 0.28s var(--ease) both; }
+/* Fills only the visible part of the screen (src/viewport.ts), so sheets sit above the iPhone keyboard. */
+.sheet-wrap { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.5); animation: fade-in 0.15s both; }
+.sheet { width: 100%; max-width: 480px; max-height: min(86dvh, calc(var(--vv-h, 100dvh) - 24px)); display: flex; flex-direction: column; background-color: var(--bg); background-image: var(--bg-image); color: var(--text); border-radius: var(--radius) var(--radius) 0 0; border-top: var(--border-w) solid var(--border); animation: sheet-up 0.28s var(--ease) both; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 10px 6px 16px; }
 .sheet-body { overflow-y: auto; padding: 4px 16px 28px; }
+/* A search box at the top of a sheet stays put while the results scroll under it. */
+.sheet-body > .search:first-child { position: sticky; top: -4px; z-index: 2; box-shadow: 0 0 0 12px var(--bg); }
 @keyframes sheet-up { from { transform: translateY(40%); opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } }
 
