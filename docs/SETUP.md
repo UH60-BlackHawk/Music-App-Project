@@ -219,7 +219,7 @@ I couldn't open Vercel's website from my side, so a button may be named slightly
 5. Click **Deploy**. After a minute or two you'll see a "Congratulations" screen. Click **Continue to Dashboard**.
 6. Under **Domains**, copy the address (for example `https://aux-nobles.vercel.app`) and **send it to me in our chat**. It's public, so that's safe.
 
-If the address shows a blank page or a "404", Vercel probably built `main`. In the project, click **Settings**, then **Git** (on some layouts **Environments → Production**), set **Production Branch** to `aux-prototype`, save, then go to **Deployments**, click the **…** next to the newest one and choose **Redeploy**.
+If the address shows a blank page or a "404", or updates don't appear, Vercel is building `main`. In the project, click **Settings**, then **Environments** in the list on the left, then **Production**. Under **Branch Tracking**, change the branch to `aux-prototype` and save (older layouts: **Settings → Git → Production Branch**). Then go to **Deployments**, click the **…** next to the newest one and choose **Promote to Production** or **Redeploy**. Only keep one Vercel project for Aux: if you imported it twice, delete the extra one (**Settings → General → Delete Project**, at the bottom).
 
 **3. Tell Supabase about the new address** (so sign-in emails work there)
 
