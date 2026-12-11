@@ -3,11 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { tracks } from '../data/catalog'
 import { following, moderate } from '../lib/select'
-import { Avatar, ClipPicker, Icon, Picker, TopBar, TrackRow } from '../components/ui'
+import { Avatar, ClipPicker, Icon, Picker, TopBar, TrackRow, useBack } from '../components/ui'
 
 export default function Recommend() {
   const { id } = useParams()
   const nav = useNavigate()
+  const back = useBack()
   const s = useStore()
   const [trackId, setTrackId] = useState(id && tracks[id] ? id : '')
   const [picking, setPicking] = useState(!trackId)
@@ -32,7 +33,7 @@ export default function Recommend() {
     <>
       <TopBar title="Recommend a song" />
       {/* Picker calls onPick then onClose in the same tick, so onClose reads the choice from a ref, not state. */}
-      <Picker open={picking} onClose={() => (picked.current ? setPicking(false) : nav(-1))} onPick={(tid) => { picked.current = tid; setTrackId(tid); setStart(Math.round(tracks[tid].dur * 0.3)) }} />
+      <Picker open={picking} onClose={() => (picked.current ? setPicking(false) : back())} onPick={(tid) => { picked.current = tid; setTrackId(tid); setStart(Math.round(tracks[tid].dur * 0.3)) }} />
       {t && (
         <div className="stack">
           <div className="card">

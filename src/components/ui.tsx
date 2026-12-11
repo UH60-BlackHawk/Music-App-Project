@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import type { ID, ItemType, Rec, Track, User } from '../types'
 import { GENRES, albumList, albums, artistOf, artists, fmt, spotifyLink, trackList, tracks, type GenreFilter } from '../data/catalog'
 import { useStore } from '../store'
@@ -143,11 +143,29 @@ export function Section({ title, kicker, action, children }: { title: string; ki
   )
 }
 
-export function TopBar({ title, right }: { title: string; right?: ReactNode }) {
+/** Where Back goes when there's no earlier screen in this visit: a chat goes to Messages, Admin to Settings, the rest Home. */
+const parentOf = (path: string) => (path.startsWith('/messages/') ? '/messages' : path === '/admin' ? '/settings' : '/')
+
+/**
+ * Back that always goes somewhere. Going back in history does nothing when this screen was the first one of the
+ * visit (opened from a notification, or the app reopened on it), and the home-screen app has no browser to fall
+ * back to, so then it goes to the screen's parent instead. React Router counts entries in history.state.idx.
+ */
+export function useBack(fallback?: string) {
   const nav = useNavigate()
+  const { pathname } = useLocation()
+  return () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) nav(-1)
+    else nav(fallback ?? parentOf(pathname), { replace: true })
+  }
+}
+
+export function TopBar({ title, right }: { title: string; right?: ReactNode }) {
+  const back = useBack()
   return (
     <header className="topbar">
-      <button className="iconbtn" aria-label="Back" onClick={() => nav(-1)}><Icon name="back" /></button>
+      <button className="iconbtn" aria-label="Back" onClick={back}><Icon name="back" /></button>
       <h1 className="topbar-title">{title}</h1>
       <div className="topbar-right">{right}</div>
     </header>
