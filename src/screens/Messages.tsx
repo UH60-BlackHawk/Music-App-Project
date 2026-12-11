@@ -7,6 +7,7 @@ import { artistOf, tracks } from '../data/catalog'
 import { isFollowing, moderate, shareContacts, thread, threads, timeAgo } from '../lib/select'
 import { Avatar, ClipPlayer, Cover, Empty, Icon, OpenIn, Picker, QuickRate, ReportButton, Sheet, TopBar } from '../components/ui'
 import { ShareButton } from '../components/Share'
+import { enablePush, usePush } from '../services/push'
 
 const first = (name: string) => name.split(' ')[0]
 
@@ -20,6 +21,7 @@ export function MessagesList() {
     <>
       <TopBar title="Messages" right={<button className="iconbtn" aria-label="New message" onClick={() => setComposing(true)}><Icon name="pen" /></button>} />
       <p className="fine">Songs only. Every message is a song, with an optional note.</p>
+      <PushPrompt />
       <div className="list threads">
         {list.length ? list.map((t) => {
           const u = s.users[t.userId]
@@ -143,5 +145,23 @@ export function MessageThread() {
       )}
       <Picker open={picking} onClose={() => setPicking(false)} onPick={setTrackId} title={`Send ${first(u.name)} a song`} />
     </>
+  )
+}
+
+const PROMPT_KEY = 'aux-push-prompt-dismissed'
+/** Offers notifications on the Messages list while they're off (until turned on or dismissed). See Settings too. */
+function PushPrompt() {
+  const { status, busy } = usePush()
+  const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem(PROMPT_KEY) === '1' } catch { return false } })
+  if (status !== 'off' || dismissed) return null
+  const dismiss = () => { try { localStorage.setItem(PROMPT_KEY, '1') } catch { /* private mode */ } setDismissed(true) }
+  return (
+    <div className="banner static">
+      Get a notification when someone sends you a song.
+      <span className="btn-pair" style={{ marginLeft: 'auto' }}>
+        <button className="btn sm" onClick={dismiss}>Not now</button>
+        <button className="btn sm primary" disabled={busy} onClick={() => void enablePush()}>Turn on</button>
+      </span>
+    </div>
   )
 }

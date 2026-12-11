@@ -16,6 +16,7 @@ import { albums as staticAlbums, artists as catalogArtists, builtIn, registerCat
 import { useStore } from '../store'
 import { LIVE, liveHooks } from './mode'
 import { remote, type AuthUser } from './remote'
+import { notifyRecipients } from './push'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -252,7 +253,9 @@ function opsFor(prev: Data, next: Data): Op[] {
   // Songs sent, and marking received ones read
   const rc = diff(prev.recs, next.recs, (x) => x.id)
   const sentNow = rc.added.filter((x) => x.fromId === 'me')
-  if (sentNow.length) ops.push(() => r.insert('songs_sent', sentNow.map((x) => ({ id: x.id, from_id: uid, to_id: x.toId ? toRemote(x.toId) : null, track_id: x.trackId, clip_start: x.clipStart, note: x.note }))))
+  // Once saved, the server notifies the people they were sent to (src/services/push.ts).
+  if (sentNow.length) ops.push(() => r.insert('songs_sent', sentNow.map((x) => ({ id: x.id, from_id: uid, to_id: x.toId ? toRemote(x.toId) : null, track_id: x.trackId, clip_start: x.clipStart, note: x.note })))
+    .then((res) => { notifyRecipients(sentNow.filter((x) => x.toId).map((x) => x.id)); return res }))
   const readFrom = new Set(rc.changed.filter(([p, n]) => n.toId === 'me' && !p.read && n.read).map(([, n]) => n.fromId))
   for (const from of readFrom) ops.push(() => r.rpc('mark_thread_read', { p_other: toRemote(from) }))
 

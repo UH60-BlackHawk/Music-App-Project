@@ -74,10 +74,21 @@ const mbId = (k) => 'mb-' + k.replace(/[^a-z0-9]/g, '_')
 const mbKey = (id) => [...Object.keys(MB_TAGS), ...Object.values(DZ_SONGS)].find((k) => mbId(k) === id)
 const knownArtist = (k) => !!(LF_TOP[k] || LF_SIMILAR[k] || DZ_GENRES[k])
 
+// Stand-in push service (Web Push): every notification it accepts lands in PUSH_INBOX, still encrypted, so tests
+// can check the signature and decrypt it with the test device's keys. An endpoint ending in /gone answers 410,
+// like a real push service once the device has turned notifications off.
+export const FAKE_PUSH_HOSTS = [/^push\.example\.test$/]
+export const PUSH_INBOX = []
+
 export function fakeFetch(calls = []) {
   return async (url, init = {}) => {
     const u = new URL(url)
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (u.host === 'push.example.test') {
+      if (u.pathname.endsWith('/gone')) return new Response('', { status: 410 })
+      PUSH_INBOX.push({ endpoint: url, headers: init.headers, body: new Uint8Array(init.body) })
+      return new Response('', { status: 201 })
+    }
     if (u.host === 'accounts.spotify.com' && u.pathname === '/api/token') {
       calls.push('spotify:token')
       const ok = init.headers?.Authorization === 'Basic ' + btoa(`${FAKE.spotifyId}:${FAKE.spotifySecret}`)

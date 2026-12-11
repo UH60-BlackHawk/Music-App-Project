@@ -38,6 +38,7 @@ Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 di
 | Ratings and reviews (half stars), Nobles averages | Working |
 | Share a song (pick several classmates, add a message; plus best part, post to feed, copy link, Spotify, system share) | Working |
 | Messages: direct messages that are songs only, with an optional note, unread badges and per-person chats | Working. Classmates sometimes send a song back a few seconds later (simulated). |
+| Notifications when someone sends you a song (live mode) | Working. Turn on in Settings → Notifications or from the prompt on Messages. On iPhone this works in the home-screen app (iOS 16.4+), not in a Safari tab. Uses Web Push with no outside service or key to set up (`supabase/functions/push`, `public/sw.js`, `src/services/push.ts`). Tested against a stand-in push service; Apple's real one needs a phone. |
 | Song / Album of the Day (manual or automatic), inline rating, comments | Working |
 | Nobles Leaderboard (week / month / all time, Trending) | Working, opted-in users only, aggregate counts only |
 | NMAs: nominations, voting, animated reveal, Castle Hall of Fame, badges | Working. Classmates' nominations and votes are simulated. |
@@ -50,7 +51,7 @@ Sign in with any `@nobles.edu` address (or tap "Use the demo student"); any 6 di
 - Vite, React 18, TypeScript
 - Zustand store persisted to `localStorage` (stands in for a backend)
 - React Router with hash routing, so the build can be hosted on any static host (it's on Vercel)
-- Installable web app: `public/manifest.webmanifest`, the icon (`public/icon.svg`, exported to PNGs) and Apple home-screen tags in `index.html`. No service worker, so a new version shows up the next time the app is opened. It behaves like an app on phones: no zooming, no rubber-band bounce, no text selection on buttons, the status bar takes the theme's colour, Back returns to where you were scrolled, and it opens with a splash screen (`#splash` in `index.html`, `src/splash.ts`; iPhone launch pictures drawn from that same splash by `scripts/splash-images.cjs`)
+- Installable web app: `public/manifest.webmanifest`, the icon (`public/icon.svg`, exported to PNGs) and Apple home-screen tags in `index.html`. The service worker (`public/sw.js`) only shows notifications and caches nothing, so a new version shows up the next time the app is opened. It behaves like an app on phones: no zooming, no rubber-band bounce, no text selection on buttons, the status bar takes the theme's colour, Back returns to where you were scrolled, and it opens with a splash screen (`#splash` in `index.html`, `src/splash.ts`; iPhone launch pictures drawn from that same splash by `scripts/splash-images.cjs`)
 - Plain CSS driven by design tokens
 
 ## Backend (in progress)

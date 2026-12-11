@@ -12,6 +12,7 @@ import { QUIET_DEFAULT } from '../data/catalog'
 import { timeAgo } from '../lib/select'
 import { PRIVACY_OPTIONS } from './Welcome'
 import { ProfilePhoto } from '../components/Photo'
+import { disablePush, enablePush, usePush } from '../services/push'
 
 export default function Settings() {
   const s = useStore()
@@ -72,6 +73,8 @@ export default function Settings() {
         ))}
       </Section>
 
+      <NotificationSettings />
+
       <Section title="Privacy">
         <div className="card stack">
           {PRIVACY_OPTIONS.map(([v, label, hint]) => (
@@ -128,5 +131,23 @@ export default function Settings() {
         </div>
       </Section>
     </>
+  )
+}
+
+/** Message notifications (live mode; hidden where the browser can't do them). See src/services/push.ts. */
+function NotificationSettings() {
+  const { status, busy, error } = usePush()
+  if (status === 'unavailable') return null
+  return (
+    <Section title="Notifications">
+      <div className="card stack">
+        {status === 'add-to-home'
+          ? <p className="fine">To get a notification when someone sends you a song, add Aux to your Home Screen first: in Safari, tap the Share button, then Add to Home Screen. Then open Aux from its icon and turn this on.</p>
+          : status === 'denied'
+            ? <p className="fine">Notifications are turned off for Aux. On iPhone, open the Settings app, tap Notifications, then Aux, and turn on Allow Notifications. In a web browser, allow notifications for this site in the browser’s settings.</p>
+            : <Toggle label="Songs sent to you" hint="A notification when someone sends you a song" checked={status === 'on'} onChange={(v) => { if (!busy) void (v ? enablePush() : disablePush()) }} />}
+        {error && <p className="error">{error}</p>}
+      </div>
+    </Section>
   )
 }

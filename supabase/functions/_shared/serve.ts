@@ -1,6 +1,6 @@
 // Shared wrapper for Aux's Supabase Edge Functions: CORS, the signed-in student, JSON in and out.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { UserError, type Db } from './handlers.ts'
+import { UserError, type Db } from './db.ts'
 import { supabaseDb } from './supabaseDb.ts'
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void }

@@ -276,6 +276,22 @@ await test('genres: an admin can set and lock an artist\'s genre; a student cann
   await db.query(`update public.artists set genre = 'hip-hop', genre_locked = false where id = 'ar-kendrick-lamar'`)
 })
 
+await test('notifications: students can’t read or write devices or the server’s signing key, or mark messages notified', async () => {
+  await db.query(`insert into public.push_subscriptions (endpoint, user_id, p256dh, auth) values ('https://push.example.test/maya', $1, 'k', 'a')`, [maya])
+  await db.query(`insert into public.server_keys (name, value) values ('vapid', '{"privateJwk": {"d": "secret"}}') on conflict do nothing`)
+  for (const who of [maya, liam, admin]) {
+    await denied(as(who, (q) => q('select * from public.push_subscriptions')))
+    await denied(as(who, (q) => q('select * from public.server_keys')))
+    await denied(as(who, (q) => q(`insert into public.push_subscriptions (endpoint, user_id, p256dh, auth) values ('https://push.example.test/x', $1, 'k', 'a')`, [who])))
+    await denied(as(who, (q) => q(`delete from public.push_subscriptions`)))
+  }
+  const sent = (await db.query(`insert into public.songs_sent (from_id, to_id, track_id) values ($1, $2, 't-espresso') returning id`, [maya, liam])).rows[0].id
+  await denied(as(liam, (q) => q('update public.songs_sent set notified_at = now() where id = $1', [sent])))
+  await denied(as(maya, (q) => q('update public.songs_sent set notified_at = now() where id = $1', [sent])))
+  await db.query('delete from public.push_subscriptions'); await db.query('delete from public.server_keys')
+  await db.query('delete from public.songs_sent where id = $1', [sent])
+})
+
 console.log(results.join('\n'))
 console.log(`\n${passed}/${results.length} passed`)
 await db.end()

@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import { asUser, resetDatabase } from './bridge.mjs'
 import { pgDb } from './pgdb.mjs'
-import { FAKE, fakeFetch } from './fakes.mjs'
+import { FAKE, FAKE_PUSH_HOSTS, PUSH_INBOX, fakeFetch } from './fakes.mjs'
 import { mapTags } from '../functions/_shared/music.ts'
 import { lastfmAction, musicAction, spotifyAction } from '../functions/_shared/handlers.ts'
 import { createDeezer } from '../functions/_shared/deezer.ts'
@@ -11,6 +11,8 @@ import { createMusicBrainz } from '../functions/_shared/musicbrainz.ts'
 import { createMusicFacts } from '../functions/_shared/facts.ts'
 import { createSpotify, spotifyIdFromLink } from '../functions/_shared/spotify.ts'
 import { createLastfm } from '../functions/_shared/lastfm.ts'
+import { pushAction } from '../functions/_shared/push.ts'
+import { b64url, fromB64url } from '../functions/_shared/webpush.ts'
 
 await resetDatabase()
 const calls = []
@@ -219,6 +221,97 @@ await test('wrong or missing server Spotify credentials give a setup error, not 
   await assert.rejects(bad.search('Juna'), (e) => e.code === 'spotify_setup' && /SPOTIFY_CLIENT_SECRET is wrong/.test(e.message))
   const missing = createSpotify({ clientId: FAKE.spotifyId, clientSecret: '', fetch: fakeFetch([]) })
   await assert.rejects(missing.search('Juna'), (e) => e.code === 'spotify_setup' && /missing/.test(e.message))
+})
+
+// ---- Message notifications (Web Push) ----
+const enc = new TextEncoder()
+const hmac = async (key, data) => new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), data))
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length } return o }
+/** A pretend phone: its own encryption keys, like a browser makes when notifications are turned on. */
+async function testDevice(path) {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))
+  const auth = crypto.getRandomValues(new Uint8Array(16))
+  return { pair, pub, auth, sub: { endpoint: `https://push.example.test/${path}`, p256dh: b64url(pub), auth: b64url(auth) } }
+}
+/** What the phone does with a notification: undo the encryption (RFC 8291) and read the message. */
+async function decrypt(device, body) {
+  const salt = body.slice(0, 16), idlen = body[20], asPub = body.slice(21, 21 + idlen), sealed = body.slice(21 + idlen)
+  const asKey = await crypto.subtle.importKey('raw', asPub, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+  const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: asKey }, device.pair.privateKey, 256))
+  const ikm = (await hmac(await hmac(device.auth, ecdh), cat(enc.encode('WebPush: info\0'), device.pub, asPub, new Uint8Array([1])))).slice(0, 32)
+  const prk = await hmac(salt, ikm)
+  const cek = (await hmac(prk, cat(enc.encode('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16)
+  const nonce = (await hmac(prk, cat(enc.encode('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12)
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), sealed))
+  assert.equal(plain[plain.length - 1], 2, 'single-record padding delimiter')
+  return JSON.parse(new TextDecoder().decode(plain.slice(0, -1)))
+}
+/** What the push service does: check the VAPID token was signed by the key it names, for its own origin. */
+async function checkVapid(headers) {
+  const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(headers.Authorization)
+  assert.ok(m, 'VAPID authorization header')
+  const key = await crypto.subtle.importKey('raw', fromB64url(m[4]), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, fromB64url(m[3]), enc.encode(`${m[1]}.${m[2]}`)), 'signature verifies')
+  const claims = JSON.parse(new TextDecoder().decode(fromB64url(m[2])))
+  assert.equal(claims.aud, 'https://push.example.test')
+  assert.ok(claims.exp > Date.now() / 1000 && claims.exp < Date.now() / 1000 + 24 * 3600, 'expires within a day')
+  assert.ok(claims.sub.startsWith('https://'), 'contact is the app address, not a person')
+  assert.equal(headers['Content-Encoding'], 'aes128gcm')
+  return m[4]
+}
+const push = (who, body) => pushAction(body, { uid: who, db, fetch: fakeFetch(), hosts: FAKE_PUSH_HOSTS })
+const sendSong = async (from, to, note = '', agoMin = 0) =>
+  (await sql(`insert into songs_sent (from_id, to_id, track_id, note, created_at) values ($1, $2, 't-espresso', $3, now() - make_interval(mins => $4)) returning id`, [from, to, note, agoMin]))[0].id
+
+await test('push: the server makes one VAPID key pair on first use and keeps it', async () => {
+  const a = await push(uid, { action: 'key' }), b = await push(other, { action: 'key' })
+  assert.equal(a.publicKey, b.publicKey)
+  const raw = fromB64url(a.publicKey)
+  assert.equal(raw.length, 65); assert.equal(raw[0], 4)
+  assert.equal((await sql(`select count(*)::int n from server_keys where name = 'vapid'`))[0].n, 1)
+})
+await test('push: subscriptions must point at a known push service over https', async () => {
+  const d = await testDevice('x')
+  await assert.rejects(push(other, { action: 'subscribe', ...d.sub, endpoint: 'https://evil.example.com/steal' }), /aren’t supported/)
+  await assert.rejects(push(other, { action: 'subscribe', ...d.sub, endpoint: 'http://push.example.test/x' }), /aren’t supported/)
+  await assert.rejects(push(other, { action: 'subscribe', endpoint: d.sub.endpoint }), /incomplete/)
+})
+await test('push: a new message is sent, signed and encrypted, to the recipient’s device, once', async () => {
+  const phone = await testDevice('phone-1')
+  await push(other, { action: 'subscribe', ...phone.sub })
+  const { publicKey } = await push(uid, { action: 'key' })
+  PUSH_INBOX.length = 0
+  const id = await sendSong(uid, other, 'you need this')
+  assert.deepEqual(await push(uid, { action: 'notify', ids: [id] }), { sent: 1 })
+  assert.equal(PUSH_INBOX.length, 1)
+  assert.equal(PUSH_INBOX[0].endpoint, phone.sub.endpoint)
+  assert.equal(await checkVapid(PUSH_INBOX[0].headers), publicKey)
+  const msg = await decrypt(phone, PUSH_INBOX[0].body)
+  assert.match(msg.title, /sent you a song$/)
+  assert.match(msg.body, /^Espresso by Sabrina Carpenter\n“you need this”$/)
+  assert.equal(msg.url, `/#/messages/${uid}`)
+  assert.deepEqual(await push(uid, { action: 'notify', ids: [id] }), { sent: 0 }, 'never twice')
+  assert.equal(PUSH_INBOX.length, 1)
+})
+await test('push: only the sender can trigger it, and only for fresh messages', async () => {
+  PUSH_INBOX.length = 0
+  const id = await sendSong(uid, other)
+  assert.deepEqual(await push(other, { action: 'notify', ids: [id] }), { sent: 0 }, 'someone else’s message')
+  const old = await sendSong(uid, other, '', 20)
+  assert.deepEqual(await push(uid, { action: 'notify', ids: [old] }), { sent: 0 }, 'older than 10 minutes')
+  assert.equal(PUSH_INBOX.length, 0)
+  assert.deepEqual(await push(uid, { action: 'notify', ids: [id] }), { sent: 1 }, 'the sender still can')
+})
+await test('push: a device that turned notifications off is forgotten; unsubscribe removes your own only', async () => {
+  const gone = await testDevice('gone')
+  await push(other, { action: 'subscribe', ...gone.sub })
+  await push(uid, { action: 'notify', ids: [await sendSong(uid, other)] })
+  assert.equal((await sql(`select count(*)::int n from push_subscriptions where endpoint like '%/gone'`))[0].n, 0)
+  await push(uid, { action: 'unsubscribe', endpoint: 'https://push.example.test/phone-1' })
+  assert.equal((await sql(`select count(*)::int n from push_subscriptions where endpoint like '%/phone-1'`))[0].n, 1, 'not uid’s device')
+  await push(other, { action: 'unsubscribe', endpoint: 'https://push.example.test/phone-1' })
+  assert.equal((await sql(`select count(*)::int n from push_subscriptions where user_id = $1`, [other]))[0].n, 0)
 })
 
 console.log(results.join('\n'))

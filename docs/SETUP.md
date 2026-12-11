@@ -240,6 +240,8 @@ If the address shows a blank page or a "404", or updates don't appear, Vercel is
 
 On iPhone the home-screen app keeps its own sign-in, separate from Safari. So sign in **inside the app**, by typing the code from the email. Tapping the link in the email opens Safari instead, which signs in Safari, not the app.
 
+**Notifications:** to get a notification when someone sends you a song, open Aux **from its home-screen icon** (iPhones only allow notifications there, not in a Safari tab), go to **Settings → Notifications**, turn on **Songs sent to you**, and tap **Allow** when your phone asks. There's nothing to set up on the server side. If you tapped **Don't Allow** by mistake: open the iPhone **Settings** app → **Notifications** → **Aux** → turn on **Allow Notifications**.
+
 **Updates:** every time I push new code, Vercel rebuilds the site by itself within a couple of minutes. To get the new version on your phone, close Aux fully (swipe it away) and open it again.
 
 The site signs in `@nobles.edu` addresses only, but anyone with the address can see the sign-in screen. Before sharing it beyond a few testers, see **Before real students use it** below.

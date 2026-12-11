@@ -1,6 +1,6 @@
-// The Db operations (see handlers.ts) implemented with supabase-js and the service-role key.
+// The Db operations (see db.ts) implemented with supabase-js and the service-role key.
 // Only imported by the Deno entry points; the client is passed in so this file has no runtime imports.
-import { UserError, type Db } from './handlers.ts'
+import { UserError, type Db } from './db.ts'
 import type { CatalogTrack } from './music.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -100,6 +100,37 @@ export function supabaseDb(sb: Client): Db {
         { onConflict: 'user_id,track_id,played_at', ignoreDuplicates: true },
       ).select('id')) ?? []
       return rows.length
+    },
+    async serverKey(name) {
+      const r = must(await sb.from('server_keys').select('value').eq('name', name).maybeSingle())
+      return r?.value ?? null
+    },
+    async saveServerKey(name, value) {
+      must(await sb.from('server_keys').upsert({ name, value }, { onConflict: 'name', ignoreDuplicates: true }))
+    },
+    async savePushSubscription(uid, sub) {
+      must(await sb.from('push_subscriptions').upsert({ endpoint: sub.endpoint, user_id: uid, p256dh: sub.p256dh, auth: sub.auth }, { onConflict: 'endpoint' }))
+    },
+    async deletePushSubscription(endpoint, uid) {
+      let q = sb.from('push_subscriptions').delete().eq('endpoint', endpoint)
+      if (uid) q = q.eq('user_id', uid)
+      must(await q)
+    },
+    async pushSubscriptions(uid) {
+      const rows = must(await sb.from('push_subscriptions').select('endpoint, p256dh, auth').eq('user_id', uid))
+      return rows ?? []
+    },
+    async claimNewMessages(uid, ids) {
+      const rows = must(await sb.from('songs_sent').update({ notified_at: new Date().toISOString() })
+        .in('id', ids).eq('from_id', uid).not('to_id', 'is', null).is('notified_at', null)
+        .gt('created_at', new Date(Date.now() - 10 * 60_000).toISOString())
+        .select('id, to_id, track_id, note'))
+      // deno-lint-ignore no-explicit-any
+      return (rows ?? []).map((r: any) => ({ id: r.id, toId: r.to_id, trackId: r.track_id, note: r.note ?? '' }))
+    },
+    async displayName(uid) {
+      const r = must(await sb.from('profiles').select('name, handle').eq('id', uid).maybeSingle())
+      return r?.name || r?.handle || 'Someone'
     },
   }
 }

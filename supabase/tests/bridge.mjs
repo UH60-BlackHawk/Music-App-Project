@@ -122,7 +122,7 @@ export const server = http.createServer(async (req, res) => {
 })
 
 // Run directly: start listening (optionally rebuilding the database first).
-// --functions also serves the Spotify, Last.fm and music server functions against stand-in services (needs
+// --functions also serves the Spotify, Last.fm, music and push server functions against stand-in services (needs
 // `node --experimental-strip-types`, since the functions are TypeScript).
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (args.includes('--reset')) await resetDatabase()
@@ -142,6 +142,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     functions.lastfm = ({ uid, body, asUser }) => lastfmAction(body, { uid: signedIn(uid), db: pgDb(asUser), lastfm, spotify })
     const facts = createMusicFacts({ deezer: createDeezer({ fetch: fakeFetch(), spacingMs: 0 }), musicbrainz: createMusicBrainz({ fetch: fakeFetch(), spacingMs: 0 }) })
     functions.music = ({ uid, body, asUser }) => musicAction(body, { uid: signedIn(uid), db: pgDb(asUser), facts })
+    const { pushAction } = await import('../functions/_shared/push.ts')
+    const { FAKE_PUSH_HOSTS } = await import('./fakes.mjs')
+    functions.push = ({ uid, body, asUser }) => pushAction(body, { uid: signedIn(uid), db: pgDb(asUser), fetch: fakeFetch(), hosts: FAKE_PUSH_HOSTS })
   }
   server.listen(port, '127.0.0.1', () => console.log(`bridge on http://127.0.0.1:${port}`))
 }

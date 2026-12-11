@@ -36,6 +36,19 @@ function noiseBmp(w, h) {
   // Non-school email is refused before anything is sent
   await maya.goto(APP); await maya.fill('input[type=email]', 'maya@gmail.com'); await maya.click('button:has-text("Email me a sign-in code")');
   log('gmail refused:', await maya.textContent('.error'));
+  // Notifications: headless Chrome can't reach a real push service, so Maya's browser gets a pretend subscription
+  // (a real device key, pointing at the bridge's stand-in push service).
+  const device = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const b64 = (u8) => Buffer.from(u8).toString('base64url');
+  const fakeSub = { endpoint: 'https://push.example.test/e2e-maya', p256dh: b64(new Uint8Array(await crypto.subtle.exportKey('raw', device.publicKey))), auth: b64(crypto.getRandomValues(new Uint8Array(16))) };
+  await maya.context().addInitScript((s) => {
+    const sub = { endpoint: s.endpoint, toJSON: () => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }), unsubscribe: async () => { localStorage.removeItem('fake-push'); return true } };
+    PushManager.prototype.subscribe = async () => { localStorage.setItem('fake-push', '1'); return sub };
+    PushManager.prototype.getSubscription = async () => (localStorage.getItem('fake-push') ? sub : null);
+    // Headless Chrome always reports notifications as denied: answer the permission prompt with "Allow".
+    Object.defineProperty(Notification, 'permission', { get: () => localStorage.getItem('fake-permission') || 'default' });
+    Notification.requestPermission = async () => { localStorage.setItem('fake-permission', 'granted'); return 'granted' };
+  }, fakeSub);
   await signUp(maya, 'mokafor27@nobles.edu', 'Maya Okafor', 'Indie');
   await signUp(liam, 'lbrennan27@nobles.edu', 'Liam Brennan', 'Hip-Hop');
   const prof = await db.query("select handle, name, genres, privacy from profiles order by email");
@@ -52,13 +65,20 @@ function noiseBmp(w, h) {
   log('rating saved:', JSON.stringify((await db.query('select stars, review from ratings')).rows));
   await liam.goto(APP); await liam.reload(); await liam.waitForSelector('.homebar'); await liam.waitForTimeout(600);
   log('Liam feed shows Maya rating:', await liam.locator('.feed:has-text("Maya") .note').allTextContents());
-  // Liam shares a song with Maya; Maya gets it live
+  // Maya turns on notifications from the Messages prompt; the server keeps her device
+  await maya.goto(APP + '#/messages'); await maya.click('.banner button:has-text("Turn on")');
+  await maya.waitForFunction(() => !document.querySelector('.banner button'), null, { timeout: 8000 }).catch(() => {});
+  log('notifications on, device saved:', (await db.query(`select count(*)::int n from push_subscriptions s join profiles p on p.id = s.user_id where p.handle = 'mokafor27'`)).rows[0].n === 1);
+  await maya.goto(APP + '#/settings');
+  log('Settings shows notifications on:', await maya.isChecked('.toggle-row:has-text("Songs sent to you") input'));
+  // Liam shares a song with Maya; Maya gets it live, and the server notifies her device
   await liam.goto(APP + '#/track/t-luther'); await liam.click('.detail-actions button:has-text("Share")');
   log('Liam share contacts:', await liam.locator('.share-name').allTextContents());
   await liam.click('.share-person:has-text("Maya")'); await liam.fill('.share-send input', 'you know which part'); await liam.click('.share-send .btn'); await liam.waitForTimeout(800);
   await maya.goto(APP); await maya.waitForSelector('.homebar');
   await maya.waitForSelector('.has-badge .count-badge', { timeout: 8000 });
   log('Maya unread badge (live):', await maya.textContent('.has-badge .count-badge'));
+  log('Maya notified by the server:', (await db.query(`select notified_at is not null n from songs_sent where note = 'you know which part'`)).rows[0].n);
   await maya.goto(APP + '#/messages'); await maya.waitForTimeout(500); await shot(maya, '2-maya-messages');
   await maya.click('.thread-row'); await maya.waitForTimeout(1200);
   log('marked read in database:', (await db.query('select bool_and(read) r from songs_sent')).rows[0].r);

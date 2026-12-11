@@ -67,5 +67,21 @@ export function pgDb(asUser) {
     async setArtistGenre(id, genre) {
       await q('update artists set genre = coalesce($2, genre), genre_checked_at = now() where id = $1 and not genre_locked', [id, genre])
     },
+    async serverKey(name) { const r = await q('select value from server_keys where name = $1', [name]); return r.rows[0]?.value ?? null },
+    async saveServerKey(name, value) { await q('insert into server_keys (name, value) values ($1, $2) on conflict do nothing', [name, JSON.stringify(value)]) },
+    async savePushSubscription(uid, s) {
+      await q('insert into push_subscriptions (endpoint, user_id, p256dh, auth) values ($1,$2,$3,$4) on conflict (endpoint) do update set user_id = $2, p256dh = $3, auth = $4', [s.endpoint, uid, s.p256dh, s.auth])
+    },
+    async deletePushSubscription(endpoint, uid) {
+      if (uid) await q('delete from push_subscriptions where endpoint = $1 and user_id = $2', [endpoint, uid])
+      else await q('delete from push_subscriptions where endpoint = $1', [endpoint])
+    },
+    async pushSubscriptions(uid) { return (await q('select endpoint, p256dh, auth from push_subscriptions where user_id = $1', [uid])).rows },
+    async claimNewMessages(uid, ids) {
+      const r = await q(`update songs_sent set notified_at = now() where id::text = any($2) and from_id = $1 and to_id is not null
+        and notified_at is null and created_at > now() - interval '10 minutes' returning id, to_id, track_id, note`, [uid, ids])
+      return r.rows.map((x) => ({ id: x.id, toId: x.to_id, trackId: x.track_id, note: x.note ?? '' }))
+    },
+    async displayName(uid) { const r = await q('select name, handle from profiles where id = $1', [uid]); return r.rows[0]?.name || r.rows[0]?.handle || 'Someone' },
   }
 }

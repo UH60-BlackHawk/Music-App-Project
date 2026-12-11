@@ -5,38 +5,8 @@ import { spotifyIdFromLink, type Spotify, type SpTrack } from './spotify.ts'
 import type { Lastfm } from './lastfm.ts'
 import { HOLIDAY_WORDS, type MusicFacts } from './facts.ts'
 
-/** The database operations the functions need. Runs with server rights (security rules bypassed), so each use is deliberate. */
-export interface Db {
-  trackBySpotifyId(spotifyId: string): Promise<CatalogTrack | null>
-  /** Catalog songs by this artist (any case); the caller matches titles. */
-  tracksByArtistName(artist: string): Promise<(CatalogTrack & { artistName: string })[]>
-  artistIdByName(name: string): Promise<string | null>
-  trackInfo(trackId: string): Promise<{ title: string; artist: string; spotifyId: string | null } | null>
-  setTrackSpotifyId(trackId: string, spotifyId: string): Promise<void>
-  insertCatalog(b: CatalogBundle): Promise<void>
-  lastfmProfile(uid: string): Promise<{ username: string | null; syncedAt: number | null }>
-  /** Link a Last.fm account to a student. Throws if it's already linked to someone else. */
-  linkLastfm(uid: string, username: string): Promise<void>
-  finishLastfmSync(uid: string, syncedAt: number | null, nowPlaying: string | null): Promise<void>
-  insertListens(uid: string, plays: { trackId: string; at: number }[]): Promise<number>
-  /** Every song this student has played (newest first, capped), with its artist. */
-  listenHistory(uid: string): Promise<{ title: string; artist: string; artistId: string; genre: string; at: number }[]>
-  /** When suggestions last ran, and the genres this student keeps out of For You (background listening). */
-  suggestProfile(uid: string): Promise<{ suggestedAt: number | null; quietGenres: string[] }>
-  /** Replace this student's suggestions and stamp the time. */
-  saveSuggestions(uid: string, rows: { trackId: string; seed: string; score: number }[], at: number): Promise<void>
-  /**
-   * Artists whose genre hasn't been looked up yet, with one of their song titles (to tell apart artists who
-   * share a name): `first` ids before any others, or only those with `onlyFirst`.
-   */
-  artistsNeedingGenre(first: string[], limit: number, onlyFirst?: boolean): Promise<{ id: string; name: string; title?: string }[]>
-  /** Genre of each named artist already in the catalog (lower-case name -> genre). */
-  genresByArtistName(names: string[]): Promise<Record<string, string>>
-  /** Record a looked-up genre (null: nothing useful found; only mark it as checked). Leaves admin-locked genres alone. */
-  setArtistGenre(id: string, genre: string | null): Promise<void>
-}
-
-export class UserError extends Error {}
+export { UserError, type Db } from './db.ts'
+import { UserError, type Db } from './db.ts'
 
 export interface SongResult { id: string; title: string; artist: string; album: string; dur: number; spotifyId: string; isNew: boolean }
 
